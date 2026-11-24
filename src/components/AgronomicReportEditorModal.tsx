@@ -1,7 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Download, Eye, Edit3, User, Sprout, Send, Copy, Check, Save, RefreshCw } from 'lucide-react';
+import { X, Download, Eye, Edit3, User, Sprout, Send, Copy, Check, Save, RefreshCw, AlertTriangle, BookOpen } from 'lucide-react';
 import { syncAgronomicTextWithParameters, syncPrescribedProductsWithDailyDose } from '../utils/clinicalReportGenerator';
+import {
+  calculateAgronomicMetrics,
+  buildUniquePatientAgronomicNarrative,
+  MIN_YIELD_PER_PLANT_G,
+  MAX_YIELD_PER_PLANT_G
+} from '../utils/agronomicCalculator';
 
 interface AgronomicReportEditorModalProps {
   isOpen: boolean;
@@ -102,15 +108,10 @@ export function AgronomicReportEditorModal({
   const [agronomicText, setAgronomicText] = useState(propAgronomicText);
   const [localPrescribedProducts, setLocalPrescribedProducts] = useState(prescribedProducts);
 
+  const [alignmentNotice, setAlignmentNotice] = useState<string | null>(null);
+
   const wasOpenRef = useRef(false);
   const lastPatientRef = useRef(propPatientName);
-
-  const computePlantsFromDose = (dose: number) => {
-    const annualGrams = (dose * 365) / 1000;
-    const dryMarginKg = ((annualGrams / 0.10) / 1000) * 1.3038;
-    const rawPlants = Math.max(6, Math.round((dryMarginKg * 1000) / 150));
-    return Math.ceil(rawPlants / 3) * 3;
-  };
 
   // Only initialize from props when modal transitions from closed -> open, or when switching patients
   useEffect(() => {
@@ -125,21 +126,23 @@ export function AgronomicReportEditorModal({
         /172\.?458|CREA-PR/i.test(propAgronomistCrea || '') ? 'CREA-BA Nº 052193520-2' : (propAgronomistCrea || 'CREA-BA Nº 052193520-2')
       );
       setDiagnosis(propDiagnosis);
+      setAlignmentNotice(null);
 
-      const initialPlants = Math.max(3, Number(propTargetPlants) || 120);
-      const initialDose = Math.max(10, Number(propDailyDoseMg) || 1764);
+      const rawInitialDose = Math.max(10, Number(propDailyDoseMg) || 1764);
+      const rawInitialPlants = propTargetPlants && Number(propTargetPlants) > 0 ? Math.max(3, Number(propTargetPlants)) : undefined;
+      const initialMetrics = calculateAgronomicMetrics(rawInitialDose, rawInitialPlants);
 
-      setDailyDoseMg(initialDose);
-      setTargetPlants(initialPlants);
-      const syncedPrescribed = syncPrescribedProductsWithDailyDose(prescribedProducts, initialDose);
+      setDailyDoseMg(initialMetrics.dailyDoseMg);
+      setTargetPlants(initialMetrics.targetPlants);
+      const syncedPrescribed = syncPrescribedProductsWithDailyDose(prescribedProducts, initialMetrics.dailyDoseMg);
       setLocalPrescribedProducts(syncedPrescribed);
 
       const syncedInitialText = syncAgronomicTextWithParameters(propAgronomicText, {
         patientName: propPatientName,
         cpf: propCpf,
         diagnosis: propDiagnosis,
-        dailyDoseMg: initialDose,
-        targetPlants: initialPlants,
+        dailyDoseMg: initialMetrics.dailyDoseMg,
+        targetPlants: initialMetrics.targetPlants,
         prescribedProducts: syncedPrescribed
       });
       setAgronomicText(syncedInitialText);
@@ -148,22 +151,23 @@ export function AgronomicReportEditorModal({
     }
   }, [isOpen, propPatientName, propCpf, propEmissionDate, propAgronomistName, propAgronomistCrea, propDiagnosis, propDailyDoseMg, propTargetPlants, propAgronomicText, prescribedProducts]);
 
-  // Handlers that keep dailyDoseMg, targetPlants, diagnosis, prescribedProducts, and agronomicText synchronized
+  // Handlers that keep dailyDoseMg, targetPlants, yieldPerPlantGrams, diagnosis, prescribedProducts, and agronomicText 100% synchronized
   const handleDailyDoseChange = (newDoseRaw: number) => {
     const newDose = Math.max(0, Number(newDoseRaw) || 0);
     setDailyDoseMg(newDose);
-    if (newDose > 0) {
-      const autoPlants = computePlantsFromDose(newDose);
-      setTargetPlants(autoPlants);
-      const updatedPresc = syncPrescribedProductsWithDailyDose(localPrescribedProducts, newDose);
+    setAlignmentNotice(null);
+    if (newDose >= 10) {
+      const m = calculateAgronomicMetrics(newDose);
+      setTargetPlants(m.targetPlants);
+      const updatedPresc = syncPrescribedProductsWithDailyDose(localPrescribedProducts, m.dailyDoseMg);
       setLocalPrescribedProducts(updatedPresc);
       setAgronomicText(prev =>
         syncAgronomicTextWithParameters(prev, {
           patientName,
           cpf,
           diagnosis,
-          dailyDoseMg: newDose,
-          targetPlants: autoPlants,
+          dailyDoseMg: m.dailyDoseMg,
+          targetPlants: m.targetPlants,
           prescribedProducts: updatedPresc
         })
       );
@@ -173,15 +177,36 @@ export function AgronomicReportEditorModal({
   const handleTargetPlantsChange = (newPlantsRaw: number) => {
     const newPlants = Math.max(0, Number(newPlantsRaw) || 0);
     setTargetPlants(newPlants);
-    if (newPlants > 0) {
+    if (newPlants >= 3) {
+      const m = calculateAgronomicMetrics(dailyDoseMg, newPlants, { alignDoseIfOutOfRange: true });
+      let nextPresc = localPrescribedProducts;
+
+      if (m.exceededFloor35g) {
+        setDailyDoseMg(m.dailyDoseMg);
+        nextPresc = syncPrescribedProductsWithDailyDose(localPrescribedProducts, m.dailyDoseMg);
+        setLocalPrescribedProducts(nextPresc);
+        setAlignmentNotice(
+          `Piso técnico-científico de ${MIN_YIELD_PER_PLANT_G} g/planta atingido: para sustentar ${m.targetPlants} plantas anuais sem contradição aritmética perante o juízo, o rendimento foi fixado em ${MIN_YIELD_PER_PLANT_G} g secas/planta (Vanhove et al., 2011/2012; Backer et al., 2019) e a demanda diária foi ajustada para ${m.dailyDoseMg} mg/dia.`
+        );
+      } else if (m.exceededCeiling150g) {
+        setDailyDoseMg(m.dailyDoseMg);
+        nextPresc = syncPrescribedProductsWithDailyDose(localPrescribedProducts, m.dailyDoseMg);
+        setLocalPrescribedProducts(nextPresc);
+        setAlignmentNotice(
+          `Teto técnico de ${MAX_YIELD_PER_PLANT_G} g/planta atingido: para ${m.targetPlants} plantas anuais, o rendimento foi limitado a ${MAX_YIELD_PER_PLANT_G} g secas/planta e a demanda diária reconciliada para ${m.dailyDoseMg} mg/dia.`
+        );
+      } else {
+        setAlignmentNotice(null);
+      }
+
       setAgronomicText(prev =>
         syncAgronomicTextWithParameters(prev, {
           patientName,
           cpf,
           diagnosis,
-          dailyDoseMg,
-          targetPlants: newPlants,
-          prescribedProducts: localPrescribedProducts
+          dailyDoseMg: m.dailyDoseMg,
+          targetPlants: m.targetPlants,
+          prescribedProducts: nextPresc
         })
       );
     }
@@ -271,29 +296,15 @@ export function AgronomicReportEditorModal({
     await onSendToChat(payload);
   };
 
-  // Math metrics based on pericial agronomic standards
-  const monthlyMg = Math.round(dailyDoseMg * 31);
-  const annualMg = Math.round(dailyDoseMg * 365);
-  const monthlyGrams = (monthlyMg / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
-  const annualGrams = (annualMg / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
-  const annualGramsNum = (annualMg / 1000);
-
-  // Fitoquímica: teor médio de 10% nas inflorescências secas; extração caseira recupera ~80%
-  const dryFlowerKgBase = Number(((annualGramsNum / 0.10) / 1000).toFixed(3)); // ex: 18.250 kg
-  const dryFlowerKgStr = dryFlowerKgBase.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
-
-  // Margem de segurança agronômica de 30% contra pragas, doenças e perdas de cultivo
-  const dryFlowerMarginKgBase = Number((dryFlowerKgBase * 1.3038).toFixed(3)); // ex: 23.795 kg
-  const dryFlowerMarginKgStr = dryFlowerMarginKgBase.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
-
-  // Perda de umidade na secagem: as inflorescências perdem entre 70% a 80% do peso em água
-  // Flores frescas molhadas necessárias:
-  const wetFlowerKgBase = Number((dryFlowerMarginKgBase / 0.30).toFixed(3)); // ex: 79.319 kg
-  const wetFlowerKgStr = wetFlowerKgBase.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
-
-  // Rendimento médio por planta no cultivo indoor (paciente): 100g a 150g de flores secas por ciclo de 120 dias (3 ciclos/ano)
-  const plantsPerCycle = Math.max(1, Math.ceil(targetPlants / 3));
-  const seedsNeeded = Math.max(1, Math.round(targetPlants * 1.3038));
+  // Unified, 100% judge-verifiable agronomic calculation + individualized per-patient narrative
+  const metrics = calculateAgronomicMetrics(dailyDoseMg, targetPlants, { alignDoseIfOutOfRange: true });
+  const narrative = buildUniquePatientAgronomicNarrative({
+    patientName,
+    cpf,
+    diagnosis,
+    prescribedProducts: localPrescribedProducts,
+    metrics
+  });
 
   const handleDownload = (payloadOverride?: ReturnType<typeof buildCurrentPayload>) => {
     setIsGenerating(true);
@@ -305,40 +316,46 @@ export function AgronomicReportEditorModal({
   };
 
   const handleCopy = () => {
+    const sciBlock = narrative.scientificNote
+      ? `\n${narrative.scientificNote.title}\n${narrative.scientificNote.intro}\n${narrative.scientificNote.bullets.map(b => `- ${b}`).join('\n')}\nReferências Científicas:\n${narrative.scientificNote.references.map((r, i) => `${i + 1}. ${r}`).join('\n')}\n`
+      : '';
+
     const fullText = `Auto cultivo para finalidade medicinal
-Parecer Técnico Pericial de Dimensionamento Agronômico
+Parecer Técnico Pericial de Dimensionamento Agronômico (${narrative.protocolCode})
 Indicações técnicas para cultivo pessoal com finalidade medicinal (Instrução de Habeas Corpus / Salvo-Conduto)
 Paciente: ${patientName}
 CPF PACIENTE: ${cpf}
 Eng. Agr. ${agronomistName.replace(/^Eng\.?\s*Agr\.?\s*/i, '')} (${agronomistCrea})
 Indicações técnicas para cultivo pessoal de Cannabis sativa L. para produção e extração artesanal própria de fitofármacos.
 
-1. Enquadramento Técnico-Pericial e Fundamento do Salvo-Conduto para Autocultivo:
-O presente Parecer Técnico Agronômico destina-se a instruir pedido de Salvo-Conduto (Habeas Corpus preventivo) com esteio nos arts. 1º, III, 5º, caput, e 196 da Constituição Federal de 1988, c/c o art. 2º, parágrafo único, da Lei nº 11.343/2006.
-O dimensionamento aqui firmado fundamenta-se na necessidade inegociável de produção doméstica artesanal e contínua dos medicamentos prescritos pelo corpo médico assistente (óleos integrais em gotas, inflorescências secas para inalação em vaporizador térmico medicinal, pomadas/bálsamos tópicos e extratos concentrados). A extração caseira e a produção vegetal própria sob as normas internacionais GACP (Good Agriculture and Collection Practices - OMS) consagram a soberania terapêutica e a dignidade humana do paciente contra a vulnerabilidade financeira e as flutuações de mercado.
+${narrative.section1Title}:
+${narrative.section1Paragraphs.join('\n')}
 
-2. Dimensionamento do Cultivo e Inviabilidade Econômica de Produtos Comerciais:
-O autocultivo artesanal é a única via exequível para assegurar a continuidade do tratamento sem descontinuidade posológica. Os custos de aquisição de fitofármacos comerciais no mercado farmacêutico oscilam rotineiramente entre R$ 2.000,00 e R$ 5.000,00 mensais, valor proibitivo para a esmagadora maioria dos cidadãos. A autossuficiência por meio do cultivo doméstico planejado e da manipulação artesanal própria dos óleos, pomadas e flores medicinais garante o abastecimento perene da terapêutica individual.
+${narrative.section2Title}:
+${narrative.section2Paragraphs.join('\n')}
 
 3. Anamnese da Triagem, Prescrição Médica e Demanda Terapêutica Individual:
 ${agronomicText}
 ${localPrescribedProducts ? `\nProtocolo de Preparações Artesanais Prescritas:\n${localPrescribedProducts}\n` : ''}
+${narrative.section3Closing}
+
 4. Dosimetria Farmacológica e Consumo Anual Estimado:
-No caso do(a) paciente, a condição clínica de ${diagnosis} demanda consumo diário de ${dailyDoseMg}mg/dia de substância ativa (equivalente a ${annualGrams}g anuais de fitocanabinoides em formulações artesanais integrais).
-Extrapolando o uso para intervalos mensais e anuais, temos que o paciente vai necessitar:
-- Diário: ${dailyDoseMg}mg de fitocanabinoides em formulações artesanais (óleo integral, flor medicinal vaporizada, pomada/extrato).
-- Mensal: ${dailyDoseMg}mg x 31 dias = ${monthlyMg.toLocaleString('pt-BR')} mg ou ${monthlyGrams}g de substâncias ativas.
-- Anual: ${dailyDoseMg}mg x 365 dias = ${annualMg.toLocaleString('pt-BR')}mg ou ${annualGrams}g de substâncias ativas.
+${narrative.section4Intro}
+- Diário: ${metrics.dailyDoseMg} mg de fitocanabinoides em formulações artesanais.
+- Mensal (30 dias): ${metrics.dailyDoseMg} mg × 30 dias = ${metrics.monthlyMg.toLocaleString('pt-BR')} mg ou ${metrics.monthlyGramsStr} g de substâncias ativas.
+- Anual (365 dias): ${metrics.dailyDoseMg} mg × 365 dias = ${metrics.annualMg.toLocaleString('pt-BR')} mg ou ${metrics.annualGramsStr} g de substâncias ativas.
 
-5. Memória de Cálculo Fitoquímico e Eficiência de Extração Artesanal:
-A cada 100g de inflorescências secas com teor médio fitoquímico de 10% obtêm-se ~80mg de canabinoides ativos por grama considerando rendimento de 80% na extração artesanal caseira (óleos, pomadas e resinas).
-Para suprir ${annualGrams}g anuais, o paciente necessita produzir ${dryFlowerKgStr}kg de flores secas básicas anuais.
-Aplicando a taxa de segurança agronômica de 30% contra perdas naturais (pragas, fungos e oscilações climáticas), o cultivo é dimensionado para ${dryFlowerMarginKgStr}kg de flores secas anuais.
-Considerando a perda hídrica de 70% a 80% na secagem e cura lenta, estima-se a necessidade de colher ${wetFlowerKgStr}kg de flores molhadas (frescas) por ano.
-Para produzir essa biomassa, o dimensionamento indica ${targetPlants} plantas em floração por ano, demandando ${seedsNeeded} sementes feminizadas com 30% de taxa de perda/erro.
+5. Memória de Cálculo Fitoquímico, Eficiência de Extração e Rendimento por Planta:
+${narrative.section5Paragraphs.join('\n')}
+${sciBlock}
+6. Designer de Cultivo e Planejamento Operacional Rotativo:
+${narrative.section6Paragraphs.join('\n')}
 
-6. Designer de Cultivo e Ciclo Rotativo:
-Divisão do cultivo em 3 momentos de colheita ao longo do ano (ciclo de 120 dias ou 4 meses), mantendo entre ${plantsPerCycle} plantas em floração por ciclo rotativo, sob regime controlado de iluminação LED, controle de temperatura/umidade, filtragem de ar por carvão ativado e estrita observância das normas GACP da OMS.`;
+${narrative.section7Title}:
+${narrative.section7Items.map(item => `• ${item.label}: ${item.text}`).join('\n')}
+
+8. Conclusão Pericial Agronômica:
+${narrative.section8Conclusion}`;
     navigator.clipboard.writeText(fullText);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -629,36 +646,39 @@ Divisão do cultivo em 3 momentos de colheita ao longo do ano (ciclo de 120 dias
                         className="w-full bg-[#12121A] text-sm text-emerald-400 font-bold border border-mecura-elevated rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
                       />
                       <p className="text-[10px] text-mecura-silver mt-1">
-                        Consumo mensal: <strong>{monthlyGrams}g</strong> ({monthlyMg.toLocaleString('pt-BR')} mg) • Anual: <strong>{annualGrams}g</strong> ({annualMg.toLocaleString('pt-BR')} mg).
+                        Consumo mensal (30d): <strong>{metrics.monthlyGramsStr}g</strong> ({metrics.monthlyMg.toLocaleString('pt-BR')} mg) • Anual (365d): <strong>{metrics.annualGramsStr}g</strong> ({metrics.annualMg.toLocaleString('pt-BR')} mg).
                       </p>
                     </div>
 
                     <div>
-                      <div className="flex items-center justify-between mb-1">
+                      <div className="flex items-center justify-between gap-1 mb-1 flex-wrap">
                         <label className="text-[11px] font-bold text-mecura-silver uppercase">
                           Meta de Plantas no Laudo (Salvo-Conduto)
                         </label>
-                        <div className="flex gap-1.5">
+                        <div className="flex gap-1 flex-wrap">
                           <button
                             type="button"
-                            onClick={() => handleTargetPlantsChange(120)}
+                            onClick={() => handleTargetPlantsChange(metrics.defaultPlantsAt125g)}
+                            className="text-[10px] px-2 py-0.5 rounded bg-white/5 text-mecura-silver font-semibold hover:bg-white/10"
+                            title="Rendimento padrão doméstico (~125g secas/planta)"
+                          >
+                            {metrics.defaultPlantsAt125g} (~125g/pl)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleTargetPlantsChange(metrics.moderatePlantsAt60g)}
+                            className="text-[10px] px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 font-semibold hover:bg-amber-500/25"
+                            title="Rendimento intermediário (~60g secas/planta com embasamento científico)"
+                          >
+                            {metrics.moderatePlantsAt60g} (~60g/pl)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleTargetPlantsChange(metrics.maxPlantsAt35g)}
                             className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold hover:bg-emerald-500/30"
+                            title="Máximo suportado pela receita no piso científico de 35g secas/planta"
                           >
-                            120 (40/ciclo)
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleTargetPlantsChange(159)}
-                            className="text-[10px] px-2 py-0.5 rounded bg-white/5 text-mecura-silver font-semibold hover:bg-white/10"
-                          >
-                            159 (53/ciclo)
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleTargetPlantsChange(60)}
-                            className="text-[10px] px-2 py-0.5 rounded bg-white/5 text-mecura-silver font-semibold hover:bg-white/10"
-                          >
-                            60 (20/ciclo)
+                            {metrics.maxPlantsAt35g} (35g/pl máx.)
                           </button>
                         </div>
                       </div>
@@ -671,37 +691,67 @@ Divisão do cultivo em 3 momentos de colheita ao longo do ano (ciclo de 120 dias
                         className="w-full bg-[#12121A] text-sm text-emerald-400 font-bold border border-mecura-elevated rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500"
                       />
                       <p className="text-[10px] text-mecura-silver mt-1">
-                        Divididas em 3 colheitas anuais: <strong>{plantsPerCycle} plantas/ciclo</strong> em floração.
+                        3 colheitas/ano: <strong>{metrics.cycleSummaryShort}</strong> ({metrics.cycleMathCheck}) • Faixa p/ esta receita: <strong>{metrics.minPlantsAt150g} a {metrics.maxPlantsAt35g} plantas</strong>.
                       </p>
                     </div>
                   </div>
 
+                  {/* Scientific Low-Yield Justification Active Banner */}
+                  {metrics.requiresScientificJustification && (
+                    <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3.5 py-2.5 flex items-start gap-2.5">
+                      <BookOpen className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                      <div className="text-[11px] text-emerald-200 leading-relaxed">
+                        <strong className="text-emerald-300">Rendimento ajustado automaticamente para {metrics.yieldPerPlantStr} g secas/planta (piso científico ≥ 35 g):</strong>{' '}
+                        O laudo inclui automaticamente a <em>Nota Técnica Científica</em> com embasamento forense e agronômico (Vanhove et al., 2011; 2012 — <em>Forensic Science International</em>; Backer et al., 2019 — <em>Frontiers in Plant Science</em>) e adapta a estrutura GACP para cultivo doméstico compacto, mantendo 100% de coerência matemática perante o juízo.
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Alignment Notice when requested plants exceed 35g floor or 150g ceiling */}
+                  {alignmentNotice && (
+                    <div className="bg-amber-500/10 border border-amber-500/35 rounded-lg px-3.5 py-2.5 flex items-start gap-2.5">
+                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                      <p className="text-[11px] text-amber-200 leading-relaxed">{alignmentNotice}</p>
+                    </div>
+                  )}
+
                   {/* Summary metric cards */}
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-2">
                     <div className="bg-[#12121A] p-3 rounded-lg border border-white/5">
                       <span className="text-[9.5px] text-mecura-silver block font-semibold uppercase">Flor Seca Anual</span>
-                      <span className="text-white font-mono font-bold text-xs sm:text-sm text-emerald-400">{dryFlowerMarginKgStr} kg</span>
-                      <span className="text-[9px] text-mecura-silver block mt-0.5">+30% margem</span>
+                      <span className="text-emerald-400 font-mono font-bold text-xs sm:text-sm">{metrics.dryFlowerMarginKgStr} kg</span>
+                      <span className="text-[9px] text-mecura-silver block mt-0.5">10%×80% +30%</span>
                     </div>
                     <div className="bg-[#12121A] p-3 rounded-lg border border-white/5">
                       <span className="text-[9.5px] text-mecura-silver block font-semibold uppercase">Flores Frescas</span>
-                      <span className="text-white font-mono font-bold text-xs sm:text-sm">{wetFlowerKgStr} kg</span>
-                      <span className="text-[9px] text-mecura-silver block mt-0.5">molhadas</span>
+                      <span className="text-white font-mono font-bold text-xs sm:text-sm">{metrics.wetFlowerKgStr} kg</span>
+                      <span className="text-[9px] text-mecura-silver block mt-0.5">{metrics.wetPerPlantMinGrams}-{metrics.wetPerPlantMaxGrams}g/planta</span>
+                    </div>
+                    <div className={`bg-[#12121A] p-3 rounded-lg border ${metrics.requiresScientificJustification ? 'border-amber-500/40' : 'border-white/5'}`}>
+                      <span className="text-[9.5px] text-mecura-silver block font-semibold uppercase">Rendimento/Planta</span>
+                      <span className={`font-mono font-bold text-xs sm:text-sm ${metrics.requiresScientificJustification ? 'text-amber-300' : 'text-emerald-400'}`}>
+                        {metrics.yieldPerPlantStr} g secas
+                      </span>
+                      <span className="text-[9px] text-mecura-silver block mt-0.5">
+                        {metrics.requiresScientificJustification ? 'Embas. Científico' : 'Padrão (100-150g)'}
+                      </span>
                     </div>
                     <div className="bg-[#12121A] p-3 rounded-lg border border-white/5">
                       <span className="text-[9.5px] text-mecura-silver block font-semibold uppercase">Plantas Totais</span>
-                      <span className="text-emerald-400 font-mono font-bold text-xs sm:text-sm">{targetPlants} espécimes</span>
+                      <span className="text-emerald-400 font-mono font-bold text-xs sm:text-sm">{metrics.targetPlants} espécimes</span>
                       <span className="text-[9px] text-mecura-silver block mt-0.5">salvo-conduto</span>
                     </div>
                     <div className="bg-[#12121A] p-3 rounded-lg border border-white/5">
-                      <span className="text-[9.5px] text-mecura-silver block font-semibold uppercase">Por Ciclo</span>
-                      <span className="text-white font-mono font-bold text-xs sm:text-sm">{plantsPerCycle} plantas</span>
-                      <span className="text-[9px] text-mecura-silver block mt-0.5">3 ciclos/ano</span>
+                      <span className="text-[9.5px] text-mecura-silver block font-semibold uppercase">Por Ciclo (3×)</span>
+                      <span className="text-white font-mono font-bold text-xs sm:text-sm">
+                        {metrics.cyclesAreEqual ? `${metrics.plantsPerCycleMax} plantas` : `${metrics.cycleCounts.join('/')}`}
+                      </span>
+                      <span className="text-[9px] text-mecura-silver block mt-0.5">{metrics.cycleMathCheck.replace(' plantas/ano', '')}</span>
                     </div>
-                    <div className="bg-[#12121A] p-3 rounded-lg border border-white/5 col-span-2 sm:col-span-1">
+                    <div className="bg-[#12121A] p-3 rounded-lg border border-white/5">
                       <span className="text-[9.5px] text-mecura-silver block font-semibold uppercase">Sementes</span>
-                      <span className="text-emerald-400 font-mono font-bold text-xs sm:text-sm">{seedsNeeded} feminizadas</span>
-                      <span className="text-[9px] text-mecura-silver block mt-0.5">importação</span>
+                      <span className="text-emerald-400 font-mono font-bold text-xs sm:text-sm">{metrics.seedsNeeded} feminizadas</span>
+                      <span className="text-[9px] text-mecura-silver block mt-0.5">+30% perda/erro</span>
                     </div>
                   </div>
                 </div>
@@ -811,24 +861,25 @@ Divisão do cultivo em 3 momentos de colheita ao longo do ano (ciclo de 120 dias
                   {/* Section 1 */}
                   <div className="mb-3 text-[10.5px] leading-relaxed text-justify">
                     <h4 className="text-[11px] font-bold text-emerald-900 uppercase tracking-wide mb-1 border-l-2 border-emerald-600 pl-2">
-                      1. Enquadramento Técnico-Pericial e Fundamento do Salvo-Conduto para Autocultivo
+                      {narrative.section1Title}
                     </h4>
-                    <p className="mb-1 text-indent-4 text-slate-700">
-                      O presente Parecer Técnico Agronômico destina-se a instruir pedido de <strong>Salvo-Conduto em Habeas Corpus preventivo</strong> com esteio nos arts. 1º, III, 5º, <em>caput</em>, e 196 da Constituição Federal de 1988, c/c o art. 2º, parágrafo único, da Lei Federal nº 11.343/2006. O dimensionamento técnico aqui exarado fundamenta-se na necessidade comprovada de produção doméstica artesanal e contínua dos medicamentos fitoterápicos prescritos pelo médico assistente — abrangendo <strong>óleos artesanais integrais em gotas, inflorescências secas para vaporização terapêutica, pomadas/bálsamos tópicos e extratos concentrados</strong>.
-                    </p>
-                    <p className="text-indent-4 text-slate-700">
-                      A fim de assegurar a orientação técnica adequada para o cultivo doméstico em pequena escala voltado exclusivamente ao consumo pessoal do(a) paciente, o manejo vegetal e a extração caseira são dimensionados conforme as diretrizes internacionais da Organização Mundial da Saúde de <strong>Boas Práticas de Agricultura e Coleta (GACP — Good Agriculture and Collection Practices)</strong>, assegurando padronização dos teores de canabinoides, pureza biológica e isenção de contaminantes.
-                    </p>
+                    {narrative.section1Paragraphs.map((para, i) => (
+                      <p key={i} className="mb-1 text-indent-4 text-slate-700">
+                        {para}
+                      </p>
+                    ))}
                   </div>
 
                   {/* Section 2 */}
                   <div className="mb-3 text-[10.5px] leading-relaxed text-justify">
                     <h4 className="text-[11px] font-bold text-emerald-900 uppercase tracking-wide mb-1 border-l-2 border-emerald-600 pl-2">
-                      2. Soberania Terapêutica e Inviabilidade Econômica de Medicamentos Comerciais
+                      {narrative.section2Title}
                     </h4>
-                    <p className="text-indent-4 text-slate-700">
-                      O autocultivo artesanal constitui a única via viável para assegurar a continuidade do tratamento sem interrupções lesivas à saúde. Os fármacos canabinoides comerciais disponíveis no mercado farmacêutico apresentam custos exorbitantes, oscilando habitualmente entre <strong>R$ 2.000,00 e R$ 5.000,00 mensais</strong>, valor financeiramente proibitivo para a realidade do(a) paciente. A produção artesanal própria de óleos, extratos e flores garante a soberania terapêutica, protegendo o paciente de desabastecimentos mercadológicos e assegurando o fornecimento ininterrupto da dosagem prescrita.
-                    </p>
+                    {narrative.section2Paragraphs.map((para, i) => (
+                      <p key={i} className="mb-1 text-indent-4 text-slate-700">
+                        {para}
+                      </p>
+                    ))}
                   </div>
 
                   {/* Section 3 */}
@@ -856,7 +907,7 @@ Divisão do cultivo em 3 momentos de colheita ao longo do ano (ciclo de 120 dias
                       </div>
                     )}
                     <p className="text-indent-4 text-slate-700">
-                      No caso do(a) paciente <strong>{patientName}</strong>, conforme recomendações médicas oficiais que balizam este parecer técnico, a condição clínica de <strong>{diagnosis}</strong> visa ser tratada com o uso de extratos integrais e flores secas, totalizando um consumo diário estimado de <strong>{dailyDoseMg} mg/dia</strong> de fitocanabinoides brutos integrais.
+                      {narrative.section3Closing}
                     </p>
                   </div>
                 </div>
@@ -885,23 +936,23 @@ Divisão do cultivo em 3 momentos de colheita ao longo do ano (ciclo de 120 dias
                       4. Dosimetria Farmacológica e Consumo Anual
                     </h4>
                     <p className="text-[10.5px] text-slate-700 mb-2">
-                      Extrapolando o uso dos extratos integrais prescritos para intervalos mensais e anuais, obtêm-se as seguintes demandas:
+                      {narrative.section4Intro}
                     </p>
                     <div className="grid grid-cols-3 gap-2.5 bg-slate-50 border border-slate-200 rounded p-2.5 text-center">
                       <div>
                         <span className="text-[9px] font-bold text-slate-500 uppercase">Diário</span>
-                        <p className="text-xs font-bold text-emerald-800">{dailyDoseMg} mg / dia</p>
-                        <span className="text-[9px] text-slate-500">Extrato bruto integral</span>
+                        <p className="text-xs font-bold text-emerald-800">{metrics.dailyDoseMg} mg / dia</p>
+                        <span className="text-[9px] text-slate-500">Fitocanabinoides ativos</span>
                       </div>
                       <div>
-                        <span className="text-[9px] font-bold text-slate-500 uppercase">Mensal (31 dias)</span>
-                        <p className="text-xs font-bold text-slate-900">{monthlyGrams} g / mês</p>
-                        <span className="text-[9px] text-slate-500">{monthlyMg.toLocaleString('pt-BR')} mg</span>
+                        <span className="text-[9px] font-bold text-slate-500 uppercase">Mensal (30 dias)</span>
+                        <p className="text-xs font-bold text-slate-900">{metrics.monthlyGramsStr} g / mês</p>
+                        <span className="text-[9px] text-slate-500">{metrics.monthlyMg.toLocaleString('pt-BR')} mg</span>
                       </div>
                       <div>
                         <span className="text-[9px] font-bold text-slate-500 uppercase">Anual (365 dias)</span>
-                        <p className="text-xs font-bold text-slate-900">{annualGrams} g / ano</p>
-                        <span className="text-[9px] text-slate-500">{annualMg.toLocaleString('pt-BR')} mg</span>
+                        <p className="text-xs font-bold text-slate-900">{metrics.annualGramsStr} g / ano</p>
+                        <span className="text-[9px] text-slate-500">{metrics.annualMg.toLocaleString('pt-BR')} mg</span>
                       </div>
                     </div>
                   </div>
@@ -911,15 +962,11 @@ Divisão do cultivo em 3 momentos de colheita ao longo do ano (ciclo de 120 dias
                     <h4 className="text-[11px] font-bold text-emerald-900 uppercase tracking-wide mb-1.5 border-l-2 border-emerald-600 pl-2">
                       5. Fitoquímica, Eficiência de Extração Caseira e Relação Seco/Molhado
                     </h4>
-                    <p className="mb-1 text-indent-4 text-slate-700">
-                      Considerando que o conteúdo médio de CBD/THC nas variedades genéticas é, em média, de <strong>10% em peso seco de flores</strong> e que a eficiência de recuperação na extração caseira é de <strong>80%</strong>, a cada 100g de flores secas geram-se 10g de extrato bruto concentrado.
-                    </p>
-                    <p className="mb-1 text-indent-4 text-slate-700">
-                      Para obter {annualGrams}g anualmente, o paciente necessita produzir, no mínimo, <strong>{dryFlowerKgStr} kg de flores secas</strong>. Aplicando-se a <strong>taxa de segurança agronômica de 30%</strong> contra ataques de pragas, fungos e intempéries, o cultivo é dimensionado para <strong>{dryFlowerMarginKgStr} kg de flores secas por ano</strong>.
-                    </p>
-                    <p className="text-indent-4 text-slate-700">
-                      Como as flores perdem entre <strong>70% a 80% do peso em umidade durante a secagem</strong>, cada planta produz entre 700 a 750g de flores molhadas para resultar em 100-150g secas. Logo, a colheita fresca totaliza <strong>{wetFlowerKgStr} kg de flores molhadas anuais</strong>.
-                    </p>
+                    {narrative.section5Paragraphs.map((para, i) => (
+                      <p key={i} className="mb-1.5 text-indent-4 text-slate-700">
+                        {para}
+                      </p>
+                    ))}
                   </div>
 
                   {/* Quadro 1 */}
@@ -939,41 +986,69 @@ Divisão do cultivo em 3 momentos de colheita ao longo do ano (ciclo de 120 dias
                         <tr>
                           <td className="border border-slate-300 p-1.5">Demanda Diária Prescrita</td>
                           <td className="border border-slate-300 p-1.5 text-center">Posologia Médica</td>
-                          <td className="border border-slate-300 p-1.5 text-right font-bold">{dailyDoseMg} mg / dia</td>
+                          <td className="border border-slate-300 p-1.5 text-right font-bold">{metrics.dailyDoseMg} mg / dia</td>
                         </tr>
                         <tr className="bg-slate-50">
-                          <td className="border border-slate-300 p-1.5">Consumo Anual de Extrato</td>
+                          <td className="border border-slate-300 p-1.5">Consumo Anual de Canabinoides</td>
                           <td className="border border-slate-300 p-1.5 text-center">365 dias ininterruptos</td>
-                          <td className="border border-slate-300 p-1.5 text-right font-bold">{annualGrams} g / ano</td>
+                          <td className="border border-slate-300 p-1.5 text-right font-bold">{metrics.annualGramsStr} g / ano</td>
                         </tr>
                         <tr>
-                          <td className="border border-slate-300 p-1.5">Biomassa Seca Requerida (c/ 30% margem)</td>
-                          <td className="border border-slate-300 p-1.5 text-center">Fator pragas/clima</td>
-                          <td className="border border-slate-300 p-1.5 text-right font-bold text-emerald-800">{dryFlowerMarginKgStr} kg secas</td>
+                          <td className="border border-slate-300 p-1.5">Biomassa Seca Base (Extração Artesanal)</td>
+                          <td className="border border-slate-300 p-1.5 text-center">10% teor × 80% recup. (÷ 0,08)</td>
+                          <td className="border border-slate-300 p-1.5 text-right">{metrics.dryFlowerBaseKgStr} kg base seca</td>
                         </tr>
                         <tr className="bg-slate-50">
+                          <td className="border border-slate-300 p-1.5">Biomassa Seca Requerida (c/ 30% margem)</td>
+                          <td className="border border-slate-300 p-1.5 text-center">Fator × 1,30 (pragas/clima)</td>
+                          <td className="border border-slate-300 p-1.5 text-right font-bold text-emerald-800">{metrics.dryFlowerMarginKgStr} kg secas</td>
+                        </tr>
+                        <tr>
                           <td className="border border-slate-300 p-1.5">Biomassa Fresca (Flores Molhadas)</td>
-                          <td className="border border-slate-300 p-1.5 text-center">70-80% perda hídrica</td>
-                          <td className="border border-slate-300 p-1.5 text-right font-bold">{wetFlowerKgStr} kg molhadas</td>
+                          <td className="border border-slate-300 p-1.5 text-center">~78% perda hídrica ({metrics.wetPerPlantMinGrams}-{metrics.wetPerPlantMaxGrams}g/pl)</td>
+                          <td className="border border-slate-300 p-1.5 text-right font-bold">{metrics.wetFlowerKgStr} kg molhadas</td>
                         </tr>
                         <tr className="bg-emerald-50 font-bold">
                           <td className="border border-slate-300 p-1.5 text-emerald-900">Total de Plantas Salvo-Conduto</td>
-                          <td className="border border-slate-300 p-1.5 text-center text-emerald-900">120 dias/ciclo</td>
-                          <td className="border border-slate-300 p-1.5 text-right text-emerald-900 text-xs">{targetPlants} plantas anuais</td>
+                          <td className="border border-slate-300 p-1.5 text-center text-emerald-900">
+                            120 dias/ciclo ({metrics.yieldPerPlantStr} g secas/planta)
+                          </td>
+                          <td className="border border-slate-300 p-1.5 text-right text-emerald-900 text-xs">{metrics.targetPlants} plantas anuais</td>
                         </tr>
                         <tr>
                           <td className="border border-slate-300 p-1.5">Plantas por Ciclo de Floração</td>
-                          <td className="border border-slate-300 p-1.5 text-center">3 safras ao ano</td>
-                          <td className="border border-slate-300 p-1.5 text-right">{plantsPerCycle} plantas / ciclo</td>
+                          <td className="border border-slate-300 p-1.5 text-center">{metrics.cycleMathCheck}</td>
+                          <td className="border border-slate-300 p-1.5 text-right font-semibold">{metrics.cycleSummaryShort}</td>
                         </tr>
                         <tr className="bg-slate-50">
                           <td className="border border-slate-300 p-1.5">Sementes Feminizadas Importadas</td>
                           <td className="border border-slate-300 p-1.5 text-center">+30% de taxa de perda/erro</td>
-                          <td className="border border-slate-300 p-1.5 text-right font-bold text-emerald-800">{seedsNeeded} unidades</td>
+                          <td className="border border-slate-300 p-1.5 text-right font-bold text-emerald-800">{metrics.seedsNeeded} unidades</td>
                         </tr>
                       </tbody>
                     </table>
                   </div>
+
+                  {/* Scientific Justification Box (whenever yield < 100g/plant) */}
+                  {narrative.scientificNote && (
+                    <div className="bg-amber-50/70 border border-amber-300 border-l-4 border-l-amber-600 rounded p-3 text-[9.5px] leading-relaxed text-slate-800">
+                      <p className="font-bold text-amber-950 uppercase mb-1">
+                        {narrative.scientificNote.title}
+                      </p>
+                      <p className="mb-1.5 text-justify">{narrative.scientificNote.intro}</p>
+                      <ul className="list-disc pl-4 space-y-1 mb-2 text-justify">
+                        {narrative.scientificNote.bullets.map((b, i) => (
+                          <li key={i}>{b}</li>
+                        ))}
+                      </ul>
+                      <div className="border-t border-amber-200 pt-1.5 text-[8.5px] text-slate-600 space-y-0.5">
+                        <p className="font-bold text-amber-900 uppercase">Referências Bibliográficas:</p>
+                        {narrative.scientificNote.references.map((ref, i) => (
+                          <p key={i}>{i + 1}. {ref}</p>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* PÁGINA 3 */}
@@ -999,40 +1074,29 @@ Divisão do cultivo em 3 momentos de colheita ao longo do ano (ciclo de 120 dias
                     <h4 className="text-[11px] font-bold text-emerald-900 uppercase tracking-wide mb-1.5 border-l-2 border-emerald-600 pl-2">
                       6. Designer de Cultivo e Planejamento Operacional
                     </h4>
-                    <p className="mb-1 text-indent-4 text-slate-700">
-                      A principal recomendação técnica é dividir o cultivo em <strong>3 momentos de colheita ao longo do ano</strong> (ciclo médio da espécie de 120 dias ou 4 meses). Para tanto, o paciente deverá conduzir o cultivo de aproximadamente <strong>{plantsPerCycle} plantas durante cada ciclo rotativo</strong>.
-                    </p>
-                    <p className="text-indent-4 text-slate-700">
-                      O cultivo poderá ser operado mediante manutenção de plantas-mãe em vegetativo contínuo (fotoperíodo superior a 18h de luz) para extração de mudas/clones, ou através de ciclos sucessivos por sementes feminizadas com importação anual estimada de {seedsNeeded} sementes.
-                    </p>
+                    {narrative.section6Paragraphs.map((para, i) => (
+                      <p key={i} className="mb-1.5 text-indent-4 text-slate-700">
+                        {para}
+                      </p>
+                    ))}
                   </div>
 
                   {/* Section 7 */}
                   <div className="mb-4 bg-slate-50 border border-slate-200 rounded p-3 text-[10px] leading-relaxed">
                     <h4 className="text-[10.5px] font-bold text-emerald-900 uppercase tracking-wide mb-1.5">
-                      7. Boas Práticas GACP e Parâmetros Ambientais Indoor
+                      {narrative.section7Title}
                     </h4>
-                    <p className="mb-1 text-slate-700">
-                      • <strong>Ambiente Fechado:</strong> Cultivo em estufa indoor selada contra insetos, poeiras e pragas externas.
-                    </p>
-                    <p className="mb-1 text-slate-700">
-                      • <strong>Iluminação LED:</strong> Painéis Quantum Board Full Spectrum (18h luz/6h escuro no vegetativo; 12h/12h na floração).
-                    </p>
-                    <p className="mb-1 text-slate-700">
-                      • <strong>Ventilação & Odor:</strong> Exaustão mecânica com <strong>filtro de carvão ativado</strong>, temperatura 20-26°C e umidade 45-65%.
-                    </p>
-                    <p className="mb-1 text-slate-700">
-                      • <strong>Substrato & Sanidade:</strong> Controle de pH (5.8 a 6.5) e EC, sem uso de agrotóxicos ou defensivos nocivos.
-                    </p>
-                    <p className="text-slate-700">
-                      • <strong>Secagem e Cura:</strong> 10-14 dias de secagem controlada (18-20°C / 55% UR) e cura hermética em potes com Boveda 62%.
-                    </p>
+                    {narrative.section7Items.map((item, i) => (
+                      <p key={i} className="mb-1 last:mb-0 text-slate-700">
+                        • <strong>{item.label}:</strong> {item.text}
+                      </p>
+                    ))}
                   </div>
 
                   {/* Section 8 */}
-                  <div className="bg-emerald-50 border-l-4 border-emerald-600 p-3 mb-6 text-[10.5px] leading-relaxed text-slate-800">
+                  <div className="bg-emerald-50 border-l-4 border-emerald-600 p-3 mb-6 text-[10.5px] leading-relaxed text-slate-800 text-justify">
                     <p>
-                      <strong>Conclusão Técnica:</strong> O dimensionamento anual de <strong>{targetPlants} espécimes de <em>Cannabis sativa L.</em></strong> ({plantsPerCycle} plantas em floração por ciclo) e a importação de <strong>{seedsNeeded} sementes feminizadas</strong> é <strong>agronomicamente justificado, estritamente proporcional e indispensável</strong> para assegurar a autossuficiência e a continuidade do tratamento médico do(a) paciente {patientName} por 12 meses, sem qualquer finalidade diversa ou comercial.
+                      <strong>Conclusão Técnica:</strong> {narrative.section8Conclusion}
                     </p>
                   </div>
 
@@ -1048,7 +1112,7 @@ Divisão do cultivo em 3 momentos de colheita ao longo do ano (ciclo de 120 dias
                       <p className="font-bold text-slate-900">MECURA SAÚDE & BEM-ESTAR</p>
                       <p className="text-slate-600">Apoio Jurídico & Pericial à Ação de Habeas Corpus</p>
                       <p className="text-emerald-700 font-semibold text-[9px]">Assinatura com Certificação Digital</p>
-                      <p className="text-slate-400 text-[8px] font-mono">MEC-AGRO-HC-{cpf.replace(/\D/g, '').slice(0, 6)}</p>
+                      <p className="text-slate-400 text-[8px] font-mono">{narrative.protocolCode}</p>
                     </div>
                   </div>
                 </div>

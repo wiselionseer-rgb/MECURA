@@ -28,6 +28,7 @@ import {
 import { format } from 'date-fns';
 import { useStore } from '../store/useStore';
 import { PrescriptionItemData, generatePrescriptionPDF, generateMedicalReportPDF, generatePsychomotorReportPDF, generateAgronomicReportPDF } from '../utils/pdfGenerator';
+import { calculateAgronomicMetrics } from '../utils/agronomicCalculator';
 import { enrichMedicationDetails, ABECMED_PRODUCTS, NATIONAL_ASSOCIATION_PRODUCTS } from '../data/cbdGuide';
 
 export interface StandalonePatientData {
@@ -233,13 +234,14 @@ export function StandaloneDocumentModal({
         });
         setDirectSuccessMessage("Laudo de Aptidão Psicomotora baixado com sucesso!");
       } else if (docType === 'agronomico') {
+        const defaultMetrics = calculateAgronomicMetrics(1500);
         await generateAgronomicReportPDF(currentPatientData.name, {
           customPatientName: currentPatientData.name,
           cpf: currentPatientData.cpf,
           emissionDate: currentPatientData.emissionDate,
           diagnosis: currentPatientData.diagnosis || "Finalidade Medicinal para Auto-cultivo",
-          dailyDoseMg: 5000,
-          targetPlants: 18,
+          dailyDoseMg: defaultMetrics.dailyDoseMg,
+          targetPlants: defaultMetrics.targetPlants,
           agronomistName: "Wilian Dalenogare Pereira",
           agronomistCrea: "CREA-BA Nº 052193520-2"
         });

@@ -778,19 +778,19 @@ export const StrategicToolsModal: React.FC<StrategicToolsModalProps> = ({
     // Annual extract grams needed for oils/gummies/extractions
     const annualExtractGrams = (totalDailyDoseMg * 365) / 1000;
 
-    // Artisanal extraction yield ~10% (0.10) + 30.38% GACP agronomic safety margin
-    const dryFlowersForExtractKg = (annualExtractGrams / 0.1) / 1000;
+    // 10% cannabinoid content x 80% artisanal extraction recovery = 8% net (0.08) + exact 30% GACP safety margin (1.30)
+    const dryFlowersForExtractKg = (annualExtractGrams / 0.08) / 1000;
     const directFlowersAnnualKg = (directFlowerGramsPerDay * 365) / 1000;
-    const dryFlowersKg = (dryFlowersForExtractKg + directFlowersAnnualKg) * 1.3038;
+    const dryFlowersKg = (dryFlowersForExtractKg + directFlowersAnnualKg) * 1.30;
     const dryFlowersGrams = Math.round(dryFlowersKg * 1000);
-    const wetFlowersKg = dryFlowersKg / 0.3;
+    const wetFlowersKg = dryFlowersKg * 4.5;
 
-    // Average artisanal yield per plant per cycle: ~28g dry trimmed flower indoor, ~42g outdoor
-    const avgGramsPerPlant = cultivationType === 'indoor' ? 28 : 42;
+    // Conservative artisanal yield per plant per cycle: 35g dry trimmed flower indoor (scientific floor), 45g outdoor
+    const avgGramsPerPlant = cultivationType === 'indoor' ? 35 : 45;
     const cyclesPerYear = cultivationType === 'indoor' ? 3 : 2;
-    const annualPlants = Math.max(6, Math.round(dryFlowersGrams / avgGramsPerPlant));
+    const annualPlants = Math.max(6, Math.ceil(dryFlowersGrams / avgGramsPerPlant));
     const plantsPerCycle = Math.max(2, Math.ceil(annualPlants / cyclesPerYear));
-    const seedsPerYear = Math.round(annualPlants * 1.3038);
+    const seedsPerYear = Math.ceil(annualPlants * 1.30);
 
     const uniqueBadges = Array.from(new Set(selectedHcMeds.map((s) => s.med.categoryBadge.split(' ')[0])));
 

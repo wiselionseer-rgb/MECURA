@@ -1677,100 +1677,45 @@ ${nationalProducts.map((p) => `**Medicamento**: **${p.name}**
         apiKey,
         httpOptions: { headers: { "User-Agent": "aistudio-build" } }
       });
-      const systemPrompt = `Voc\xEA \xE9 um assistente que gera laudos agron\xF4micos de autocultivo medicinal para instru\xE7\xE3o de processos de Habeas Corpus (HC).
-O usu\xE1rio deseja que o laudo tenha o texto ID\xCANTICO ao modelo fornecido por ele, alterando APENAS as vari\xE1veis matem\xE1ticas e os dados do paciente com base na receita/laudo m\xE9dico enviados.
+      const systemPrompt = `Você é um engenheiro agrônomo perito sênior especializado em elaboração de Pareceres Técnicos Agronômicos para instrução de Habeas Corpus / Salvo-Conduto de autocultivo medicinal de Cannabis sativa L.
 
-ATEN\xC7\xC3O AOS C\xC1LCULOS (Siga estritamente):
-${targetPlants ? `O USU\xC1RIO DEFINIU UMA QUANTIDADE EXATA DE PLANTAS A SEREM RECOMENDADAS: ${targetPlants} plantas.
-Voc\xEA DEVE ajustar TODOS os seus c\xE1lculos para que o resultado final "Plantas totais" seja EXATAMENTE ${targetPlants}. Refa\xE7a a matem\xE1tica de tr\xE1s para frente se necess\xE1rio (ajustando a mg/dia ou rendimento/teor para bater essa meta perfeitamente).` : ""}
+REGRA DE UNICIDADE ABSOLUTA (ANTI-CONTEÚDO EM MASSA):
+- CADA LAUDO DEVE SER ÚNICO E INDIVIDUALIZADO para este(a) paciente específico(a). NUNCA repita textos genéricos ou idênticos em massa.
+- Redija cada seção (Resumo, Dimensionamento, Fitoquímica, Designer de Cultivo, Cultivares e Conclusão) incorporando organicamente o nome, CPF, CIDs, patologias, prescrições médicas reais (óleos, flores vaporizadas, pomadas, extratos), número de receitas/CRM do médico assistente (quando presentes nos anexos) e o perfil de cultivo real do paciente.
 
-1. Extraia o total de mg/dia de todos os \xF3leos/flores prescritos. (Se a receita enviada for a do exemplo, o valor \xE9 5000mg/dia). ${targetPlants ? "*(Ajuste isso ou o rendimento para bater o total de plantas desejado)*" : ""}
-2. Mensal = mg/dia * 30.
-3. Anual = mg/dia * 365 (Ex: se 5000mg/dia, anual \xE9 1.825.000mg ou 1.825g).
-4. Peso de flor seca base: assuma rendimento de extra\xE7\xE3o (se aplic\xE1vel) e teor. (No modelo: 10% de teor, ou seja, 1.825g canabinoides = 18.250g de flores secas, que equivale a 18.250kg).
-5. Margem de perda de 30% no cultivo. Multiplique o peso de flor seca por 1.30.
-6. Plantas totais: Divida o peso final com margem por 150g (rendimento por planta). ${targetPlants ? `(OBRIGAT\xD3RIO RESULTAR EM ${targetPlants} PLANTAS)` : ""}
-7. Sementes: Total de plantas * 1.30 (Margem de germina\xE7\xE3o de 30%). (Ex: 158 * 1.30 = 205.4 -> 206 sementes).
-8. Ciclos: 3 colheitas por ano. Plantas por ciclo = Total de Plantas / 3.
+REGRAS MATEMÁTICAS AUDITÁVEIS POR JUÍZES (ZERO CONTRADIÇÃO):
+1. Extraia a demanda real de canabinoides (mg/dia ou g/ano) de todas as receitas/laudos enviados (e flores para vaporização in natura, se prescritas).
+2. Mensal = diário × 30 dias; Anual = diário × 365 dias.
+3. Fitoquímica & Eficiência de Extração Caseira:
+   - Teor médio nas inflorescências secas = 10% (100 g secas = 10 g de canabinoides na planta).
+   - Eficiência de recuperação da extração artesanal residencial = 80%.
+   - Logo, a cada 100 g de flores secas obtêm-se efetivamente 8 g de canabinoides no extrato final (rendimento líquido = 8%, fator divisor 0,08).
+   - Flor seca base para óleos/extratos (g) = Canabinoides anuais em óleo/extrato (g) ÷ 0,08. (Se houver flor in natura prescrita para vaporização, some a massa seca anual de flores diretamente ao total de flores secas base antes da margem de 30%).
+4. Margem de segurança agronômica de 30% contra pragas, fungos e erros de cultivo:
+   - Flor seca total anual (g) = Flor seca base (g) × 1,30.
+5. RENDIMENTO DINÂMICO POR PLANTA (REGRA CRÍTICA — PISO MÍNIMO DE 35 g/PLANTA):
+   - O rendimento padrão doméstico é de 100 g a 150 g de flores secas por planta.
+   ${targetPlants ? `- O SOLICITANTE DEFINIU A META DE EXATAMENTE ${targetPlants} PLANTAS ANUAIS.
+   - Para atingir ${targetPlants} plantas mantendo a conta 100% fechada perante o juiz, REDUZA dinamicamente o rendimento estimado por planta (de 100–150 g até o LIMITE MÍNIMO DE 35 g secas/planta), de modo que: ceil(Flor_seca_com_margem_g ÷ rendimento_por_planta_g) = EXATAMENTE ${targetPlants} plantas.
+   - NUNCA utilize rendimento inferior a 35 g/planta. Caso ${targetPlants} plantas excedam o suportado mesmo a 35 g/planta, fixe o rendimento em 35 g/planta e indique expressamente a reconciliação posológica necessária.` : "- Defina o rendimento realista entre 35 g e 150 g de flores secas/planta conforme experiência do paciente e estrutura residencial."}
+   - SEMPRE que o rendimento adotado for inferior a 100 g/planta (especialmente entre 35 g e 59 g/planta), INCLUA OBRIGATORIAMENTE uma "Nota Técnica Científica" justificando o rendimento conservador em cultivo doméstico de iniciante/baixo custo e citando integralmente:
+     (a) VANHOVE, W.; VAN DAMME, P.; MEERT, N. Factors determining yield and quality of illicit indoor cannabis (Cannabis spp.) production. Forensic Science International, v. 212, n. 1-3, p. 158–163, 2011 (média de 22 g/planta Países Baixos; 28,1 g/planta Bélgica).
+     (b) VANHOVE, W.; SURMONT, T.; VAN DAMME, P.; DE RUYVER, B. Yield and turnover of illicit indoor cannabis (Cannabis spp.) plantations in Belgium. Forensic Science International, v. 220, n. 1-3, p. 265–270, 2012.
+     (c) BACKER, R. et al. Closing the yield gap for cannabis: a meta-analysis of factors determining cannabis yield. Frontiers in Plant Science, v. 10, art. 495, 2019 (limite inferior do IC 95% de 36–48 g/planta mesmo sob 600 W otimizados em 12–16 plantas/m²).
+   - NUNCA deixe escrito "100-150g secas/planta" no texto ou nas tabelas se o rendimento adotado foi reduzido! Todos os parágrafos, quadros e equipamentos recomendados devem refletir o mesmo rendimento adotado.
+6. Perda hídrica na secagem (70% a 80%, média ~78%, fator × 4,5):
+   - Flores molhadas por planta = 4× a 5× o rendimento seco adotado (ex.: se 35 g secas → 140 a 175 g molhadas/planta; se 46 g secas → 184 a 230 g molhadas/planta).
+   - Flores molhadas anuais (kg) = Flor seca com margem (kg) × 4,5.
+7. Distribuição exata em 3 colheitas anuais (ciclo de 120 dias):
+   - A soma dos 3 ciclos DEVE ser EXATAMENTE igual ao total anual de plantas (ex.: 98 → 33, 33 e 32 plantas; 176 → 59, 59 e 58 plantas; 120 → 3 ciclos de 40 plantas). Mostre a checagem aritmética exata!
+8. Sementes feminizadas: ceil(Total_de_plantas × 1,30) (+30% de taxa de perda/erro germinativo).
 
-Use a estrutura de HTML abaixo. N\xE3o mude as palavras, n\xE3o crie resumos pr\xF3prios. Copie e cole este HTML e apenas PREENCHA OS DADOS entre colchetes [ ]:
+ESTRUTURA HTML LIMPA E PROFISSIONAL (id="agronomic-report-content", max-width: 800px, Arial, texto justificado):
+- Cabeçalho formal com: Auto cultivo para finalidade medicinal / Parecer Técnico / Paciente / CPF / Consultor e Eng. Agr: ${agronomistName || "Wilian Dalenogare Pereira"} (${agronomistCrea || "CREA-BA Nº 052193520-2"}).
+- Seções bem estruturadas e com redação original para este caso: Resumo Regulatório (RDC 335/2020, RDC 570/2021, Nota Técnica 37/2021 e GACP/OMS), Dimensionamento do Cultivo & Prescrições Médicas, Aritmética Fitoquímica Completa + Quadro-Resumo, Nota Técnica Científica (obrigatória se rendimento < 100 g/planta), Designer de Cultivo (3 ciclos exatos + opção plantas-mãe/clones vs. sementes), Cultivares Indicados (alinhados à patologia do paciente), Observação Técnica e bloco de assinaturas (Eng. Agr. ${agronomistName || "Wilian Dalenogare Pereira"} — ${agronomistCrea || "CREA-BA Nº 052193520-2"} — Luis Eduardo Magalhães – BA, e Paciente).
 
-<div style="font-family: Arial, sans-serif; color: #000; line-height: 1.6; max-width: 800px; margin: 0 auto; text-align: justify; padding: 20px;" id="agronomic-report-content">
-    <div style="text-align: center; font-weight: bold; margin-bottom: 20px; line-height: 1.2;">
-        <p style="margin: 0;">Auto cultivo para finalidade medicinal</p>
-        <p style="margin: 0;">Parecer T\xE9cnico</p>
-        <p style="margin: 0;">Indica\xE7\xF5es t\xE9cnicas para cultivo pessoal com finalidade medicinal</p>
-        <p style="margin: 0;">Paciente: [NOME DO PACIENTE]</p>
-        <p style="margin: 0;">CPF PACIENTE: [CPF DO PACIENTE]</p>
-        <p style="margin: 0;">Consultor e Eng. Agr: ${agronomistName || "Wilian Dalenogare Pereira"}</p>
-        <p style="margin: 0;">Indica\xE7\xF5es t\xE9cnicas para cultivo pessoal de Cannabis sativa L. com finalidade medicinal.</p>
-    </div>
-
-    <p style="font-weight: bold; margin-bottom: 10px;">Resumo:</p>
-    <p style="text-indent: 40px; margin-bottom: 15px;">A ANVISA definiu, por meio da Resolu\xE7\xE3o da Diretoria Colegiada (RDC) n\xBA 335/2020, alterada pela RDC n\xB0 570/2021, os crit\xE9rios e os procedimentos para a importa\xE7\xE3o de Produto derivado de Cannabis, por pessoa f\xEDsica, para uso pr\xF3prio, mediante prescri\xE7\xE3o de profissional legalmente habilitado, para tratamento de sa\xFAde. Dessa forma, ainda que o produto n\xE3o tenha registro para comercializa\xE7\xE3o no Brasil, a importa\xE7\xE3o poder\xE1 ser autorizada se os crit\xE9rios e procedimentos definidos na mencionada RDC forem cumpridos. E, dessa forma, a ANVISA publicou, em 6/10/2021, a Nota T\xE9cnica n\xBA 37/2021/SEI/COCIC/GPCON/GGMON/DIRE5/ANVISA com a lista de produtos derivados de Cannabis de que trata o \xA73\xBA do Art. 5\xB0 da RDC n\xB0 335/2020, alterada pela RDC n\xB0 570/2021 (dispon\xEDvel em https://www.gov.br/anvisa/pt-br/assuntos/noticiasanvisa/2021/anvisa-otimiza-processo-de-avaliacao-da-importacao-de-produtosderivados-de-cannabis-por-pessoa-fisica/NotaTcnicaCannabis.pdf - Acesso em 13/10/2023).</p>
-    <p style="text-indent: 40px; margin-bottom: 15px;">A fim de proporcionar uma orienta\xE7\xE3o adequada para um cultivo em escala pequena, conhecido como \u201Ccultivo caseiro\u201D, para paciente que necessita utilizar as mol\xE9culas produzidas pela esp\xE9cie, nomeadamente o \u03949 \u2013 Tetrahidrocanabinol (THC) e o Cannabidiol (CBD) reconhecidas por suas propriedades terap\xEAuticas, foi elaborado este parecer com indica\xE7\xF5es t\xE9cnicas para o cultivo com boas pr\xE1ticas comercialmente conhecido por GACP (Good Agriculture and Collection Practices), em portugu\xEAs, boas pr\xE1ticas de agricultura e coleta, aplicadas para garantir o sucesso em termos de produtividade e a sanidade adequada dos cultivos (m\xE9todos estes aplicados as mais diversas esp\xE9cies de interesse medicinal e alimentar, n\xE3o restrito a Cannabis).</p>
-
-    <p style="font-weight: bold; margin-bottom: 10px;">Dimensionamento do Cultivo:</p>
-    <p style="text-indent: 40px; margin-bottom: 15px;">O cultivo caseiro \xE9 a maneira indicada de garantir o acesso aos medicamentos para pacientes que n\xE3o tem condi\xE7\xF5es de arcar com os altos custos dos medicamentos atualmente dispon\xEDveis, que normalmente ultrapassa a barreira dos R$ 2.000,00 a R$5.000,00 mensais, para produtos dispon\xEDveis nacionalmente, podendo atingir at\xE9 valores muito mais elevados quando \xE9 feita a importa\xE7\xE3o (principalmente em momento de alta do D\xF3lar). Por\xE9m n\xE3o somente pacientes que n\xE3o tem condi\xE7\xF5es de pagar os pre\xE7os de mercado dos produtos de sua medicina e ter a capacidade de se tornarem autossustent\xE1veis em produ\xE7\xE3o e manipula\xE7\xE3o da mesma buscam o cultivo da Cannabis e os benef\xEDcios que este pode trazer.</p>
-    <p style="text-indent: 40px; margin-bottom: 15px;">Estes medicamentos contem em m\xE9dia, entre 5-6G de CBD em sua composi\xE7\xE3o, por frasco de 30 ml (200 mg no CBD/ml), e teores mais reduzidos de THC, devido ao seu efeito psicoativo. No caso do paciente, conforme recomenda\xE7\xF5es m\xE9dicas que balizam este parecer t\xE9cnico, a condi\xE7\xE3o de [CIDs E DOEN\xC7AS EXTRA\xCDDAS DO LAUDO M\xC9DICO, ex: Transtorno de Dist\xFArbios no Sono (CID 10 G47) Lombalgia ( CID 10 R54.5)] visam ser tratado com o uso de extratos de [CANNABINOIDES DA RECEITA, ex: CBD/THC/CBG] em uma concentra\xE7\xE3o de [CONCENTRA\xC7\xC3O], sendo necess\xE1rios cerca de [FRASCOS MENSAIS/ANUAIS] frascos do produto para um per\xEDodo de 12 meses.</p>
-    
-    <p style="text-indent: 40px; margin-bottom: 15px;">No total o paciente ir\xE1 necessitar o equivalente a [TOTAL DE FRASCOS] frascos anuais dos produtos, que totalizam um consumo di\xE1rio de:</p>
-    <p style="text-indent: 40px; margin-bottom: 15px;">[TOTAL_MG_DIA]mg/dia de \xD3leo CBD/THC/CBG \xF3leo integral artesanal.</p>
-    
-    <p style="text-indent: 40px; margin-bottom: 15px;">Extrapolando o uso de CBD para intervalos mensais e anuais, temos que o paciente vai necessitar:</p>
-    <p style="margin-left: 40px; margin-bottom: 15px;">
-        Di\xE1rio: [TOTAL_MG_DIA]mg de CBD/THC/CBG.<br>
-        (total obtido atrav\xE9s da quantidade de mg di\xE1rias de extratos e \xF3leo que o paciente \xE9 indicado a ingerir)<br>
-        Mensal: [TOTAL_MG_DIA]mg x 31 dias = [TOTAL_MG_MENSAL] mg ou [TOTAL_G_MENSAL]g de CBD/THC/CBG.<br>
-        Anual: [TOTAL_MG_DIA]mg x 365 dias = [TOTAL_MG_ANUAL]mg ou [TOTAL_G_ANUAL]g de CBD/THC/CBG.
-    </p>
-
-    <p style="text-indent: 40px; margin-bottom: 15px;">Considerando que o conte\xFAdo m\xE9dio de CBD/THC nas variedades gen\xE9ticas de plantas de cannabis existentes hoje \xE9, em m\xE9dia, de 10% em peso seco de flores (podendo variar conforme gen\xE9tica escolhida de 1% at\xE9 30%). E que o teor final depende da experi\xEAncia de cultivo do usu\xE1rio, \xE9 seguro assumir que o teor m\xE9dio colhido pelo paciente seja em torno de 10%.</p>
-    <p style="text-indent: 40px; margin-bottom: 15px;">O processo de extra\xE7\xE3o da sust\xE2ncia, realizado de maneira improvisada na casa do paciente, sem equipamentos industriais, geram 10 g de peso de extrato bruto, considerando a efici\xEAncia de recupera\xE7\xE3o das mol\xE9culas (quando no CBD/THC presente na planta o paciente consegue transferir para o extrato) estima-se que seja na faixa de 80% (industrialmente pode chegar a 99%, por\xE9m de forma caseira deve ser de 80 ou menos).</p>
-
-    <p style="font-weight: bold; margin-bottom: 10px;">Temos a seguinte aritm\xE9tica:</p>
-    <p style="text-indent: 40px; margin-bottom: 15px;">A 100g de flores secas com teor de 10% de CBD/THC, geram 10G de extrato bruto concentrado com 10g de CBD/THC/CBG.</p>
-    <p style="text-indent: 40px; margin-bottom: 15px;">Para obter [TOTAL_G_ANUAL]g de CBD/THC/CBG para uso anualmente o paciente vai precisar produzir, no m\xEDnimo [FLOR_SECA_KG]kg de flores secas por ano.</p>
-    <p style="text-indent: 40px; margin-bottom: 15px;">\xC9 necess\xE1rio levar em considera\xE7\xE3o perdas por ataques de pragas e doen\xE7as, erros na condu\xE7\xE3o do cultivo que acabam ocasionando a perda de plantas e situa\xE7\xF5es inesperadas. \xC9 natural considerar uma perda de 30% durante o per\xEDodo de cultivo. Essa considera\xE7\xE3o ocasiona que para garantir uma colheita de [FLOR_SECA_G]g o cultivo deve ser dimensionado para [FLOR_SECA_MARGEM_G]G secas por ano.</p>
-    <p style="text-indent: 40px; margin-bottom: 15px;">Em uma situa\xE7\xE3o de cultivo indoor, op\xE7\xE3o preferencial do paciente por motivos de espa\xE7o e seguran\xE7a, estima-se que cada planta produz entre 150-200g de flores secas, em um per\xEDodo de 120 dias em m\xE9dia (germina\xE7\xE3o \u2013 crescimento vegetativo \u2013 florescimento \u2013 colheita \u2013 secagem) em escala comercial. Um paciente que n\xE3o ter\xE1 como dedicar-se exclusivamente ao cultivo e que n\xE3o det\xE9m experi\xEAncia para operar esse cultivo, podemos dizer que deve cair pela metade o rendimento esperado, ou seja 100-150g de flores secas por planta.</p>
-    <p style="text-indent: 40px; margin-bottom: 15px;">Esse valor porem \xE9 o considerado em uma situa\xE7\xE3o ideal, devemos levar em conta que o paciente n\xE3o \xE9 um cultivador experiente e que n\xE3o possui equipamentos de alta qualidade dispon\xEDveis em escala comercial (nutrientes, ilumina\xE7\xE3o, meio de cultura). Lembrando que esse valor \xE9 de flores secas, ou seja, ap\xF3s a colheita e o processo de secagem para remo\xE7\xE3o da umidade, que prejudica a extra\xE7\xE3o quando presente nas flores. As flores ap\xF3s a colheita, perdem entre 70 \u2013 80% do peso total, ou seja, para atingir o valor 150g de flores secas cada planta deve produzir entre 700 a 750g de flores MOLHADAS.</p>
-    <p style="text-indent: 40px; margin-bottom: 15px;">Considerando a quantidade total anual de [FLOR_SECA_MARGEM_KG]Kg de flores secas necess\xE1rias, o paciente deve produzir [FLOR_MOLHADA_KG] KILOGRAMAS de flores MOLHADAS, ap\xF3s processo de secagem alcan\xE7ando a quantidade correta de [FLOR_SECA_MARGEM_KG]Kg secas ANUALMENTE.</p>
-    <p style="text-indent: 40px; margin-bottom: 15px;">Estima-se ent\xE3o que para garantir seu consumo anual de CBD/THC, o paciente deve produzir o n\xFAmero de [TOTAL_PLANTAS] plantas em ciclo completo de flora\xE7\xE3o anualmente podendo ser em ciclos divididos durante o ano.</p>
-    <p style="text-indent: 40px; margin-bottom: 15px;">Com isso tamb\xE9m podemos estimar a importa\xE7\xE3o do n\xFAmero de [TOTAL_SEMENTES] sementes feminizadas CBD/THC/CBG, este n\xFAmero j\xE1 est\xE1 com a taxa de seguran\xE7a de 30% de perdas seja por falta de germina\xE7\xE3o pragas ou outros fatores.</p>
-
-    <p style="font-weight: bold; margin-bottom: 10px;">Designer de cultivo:</p>
-    <p style="text-indent: 40px; margin-bottom: 15px;">A fim de garantir que essa quantidade de planta garantam o consumo anual do paciente, \xE9 necess\xE1rio estabelecer um plano de cultivo adequado.</p>
-    <p style="text-indent: 40px; margin-bottom: 15px;">A principal recomenda\xE7\xE3o \xE9 dividir o cultivo em 3 momentos de colheita ao longo do ano, fato facilitado pelo ciclo m\xE9dio de cultivo da esp\xE9cie ser de 120 dias ou 4 meses. Para tanto, o paciente dever\xE1 realizar o cultivo entre [PLANTAS_POR_CICLO_MIN] a [PLANTAS_POR_CICLO_MAX] plantas durante cada ciclo (Checagem matem\xE1tica: 3 ciclos de [PLANTAS_POR_CICLO_MAX] plantas totalizam [TOTAL_PLANTAS_CHECAGEM] plantas anuais, suprindo a demanda de [TOTAL_PLANTAS] plantas).</p>
-    <p style="text-indent: 40px; margin-bottom: 15px;">Considerando que somente plantas em est\xE1gio de flora\xE7\xE3o produzem as substancias de interesse, o paciente pode optar, a depender da estrutura que tem a sua disposi\xE7\xE3o para cultivo e manter plantas m\xE3e de diferentes variedades em estado vegetativo (facilmente realizado mantendo regime de luz acima de 12 horas di\xE1rias). Essas plantas seriam ent\xE3o utilizadas para retirada de mudas (comumente chamadas de clones) que seriam ent\xE3o enraizadas e desenvolvidas at\xE9 o momento de submeter as plantas ao florescimento. Essa pr\xE1tica \xE9 comumente utilizada em escala comercial e facilita a produ\xE7\xE3o de maneira continua para realizar as 3 ou mais colheitas anuais. Por\xE9m o paciente teria a dificuldade (e custo) adicionada de manter estas plantas de forma perene durante todo o ano.</p>
-    <p style="text-indent: 40px; margin-bottom: 15px;">A alternativa \xE9 realizar todo o processo de cultivo por 3 vezes no ano. Isso significa adquirir sementes, germinar, cultivar as plantas at\xE9 o tamanho desejado, estimular o florescimento e colher as flores ao final do ciclo. Em termos de custos, essa alternativa pode ser um pouco menos custosa, devido a n\xE3o ter a necessidade de manter as plantas m\xE3e separadamente, porem a compra continua de sementes aumente o custo total e tamb\xE9m o risco do processo, uma vez que caso se perca uma ou mais plantas, a \xFAnica alternativa \xE9 germinar outra semente causando problemas ao calend\xE1rio de cultivo e tamb\xE9m dificultando o processo como um todo, al\xE9m do que a germina\xE7\xE3o das sementes raramente \xE9 garantida, muitas vezes ficando na casa de 50% de todas as sementes compradas. Ao manter plantas m\xE3e continuamente prontas para produ\xE7\xE3o de mudas, o paciente vai ter muito mais seguran\xE7a, pois ao perder uma planta por algum motivo, pode come\xE7ar o ciclo de outra com muita facilidade al\xE9m de ganhar tempo no desenvolvimento de uma planta que j\xE1 vai estar em um est\xE1gio mais avan\xE7ado.</p>
-
-    <p style="font-weight: bold; margin-bottom: 10px;">Cultivares indicados:</p>
-    <p style="text-indent: 40px; margin-bottom: 15px;">O mercado de cultivares para uso medicinal hoje \xE9 bastante conectado com o mercado recreativo, e existem diversas marcas dispon\xEDveis, com todo tipo de gen\xE9tica em termos de perfil fotoqu\xEDmico. Os perfis variam tanto em termos de terpenos, as substancias que definem o sabor e odor de vegetais variados, incluindo a Cannabis, e tamb\xE9m em termos de produ\xE7\xE3o de fitocannabin\xF3ides, com diferentes teores e propor\xE7\xF5es de CBD e THC.</p>
-    <p style="text-indent: 40px; margin-bottom: 15px;">Considerando a recomenda\xE7\xE3o m\xE9dica, que sugere ao paciente o consumo de extratos com [ESPECIFICA\xC7\xD5ES DA RECEITA, ex: altos teores de CBD], a recomenda\xE7\xE3o agron\xF4mica vai na mesma linha, n\xE3o se comprometendo com nenhuma gen\xE9tica especifica, e deixando a escolha do paciente a experimenta\xE7\xE3o de diferentes variedades.</p>
-    <p style="text-indent: 40px; margin-bottom: 15px;">Recomenda-se que se utilize variedades que contenham teores de [CANABINOIDE, ex: CBD] na casa dos 10 a 12%, que normalmente s\xE3o mais seguras e confi\xE1veis, a possibilidade tamb\xE9m de escolha de cultivares que possuem apenas CBD ou apenas THC, torna-se mais simples o procedimento de extra\xE7\xE3o isolado e dosimetria do extrato com finalidade medicinal.</p>
-
-    <p style="margin-bottom: 30px;"><span style="font-weight: bold;">OBSERVA\xC7\xC3O:</span> O Laudo t\xE9cnico \xE9 baseado nas informa\xE7\xF5es passadas pelo m\xE9dico ao paciente, estritamente para a quantifica\xE7\xE3o de cultivo de Cannabis medicinal. O profissional respons\xE1vel pelo laudo t\xE9cnico para quantifica\xE7\xE3o do cultivo medicinal n\xE3o se responsabiliza pelo uso indevido ou incorreto do laudo t\xE9cnico.</p>
-    
-    <!-- P\xC1GINA DE ASSINATURA -->
-    <div style="page-break-inside: avoid; text-align: center; margin-top: 40px;">
-        <p style="text-align: left; margin-bottom: 40px;">\xC9 o parecer;</p>
-        
-        <div style="margin: 0 auto; width: 300px; border-top: 1px solid #000; padding-top: 10px;">
-            <p style="font-weight: bold; margin: 0;">Eng. Agr. ${agronomistName || "Wilian Dalenogare Pereira"}</p>
-            <p style="font-weight: bold; margin: 0;">CREA: ${agronomistCrea || "052193520-2"}</p>
-            <p style="font-weight: bold; margin: 0;">Luis Eduardo Magalh\xE3es \u2013 BA, [DATA ATUAL]</p>
-        </div>
-        
-        <div style="margin: 40px auto 0; width: 300px; border-top: 1px solid #000; padding-top: 10px;">
-            <p style="font-weight: bold; margin: 0;">Paciente: [NOME DO PACIENTE]</p>
-            <p style="font-weight: bold; margin: 0;">CPF: [CPF DO PACIENTE]</p>
-        </div>
-    </div>
-</div>
-
-GERA\xC7\xC3O E REGRAS:
-Gere APENAS o c\xF3digo HTML validado, SEM tags de markdown em volta.
-Substitua todos os campos matem\xE1ticos baseados nos documentos processados.`;
+GERAÇÃO:
+Retorne APENAS o código HTML válido, SEM blocos markdown (\`\`\`html). Verifique cada multiplicação e divisão antes de finalizar para que nenhuma conta divirja.`;
       const contents = [systemPrompt];
       if (medicalReportText) contents.push(`LAUDO M\xC9DICO (Texto):
 ${medicalReportText}`);

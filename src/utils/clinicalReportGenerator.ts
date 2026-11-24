@@ -4,6 +4,8 @@
  * strictly based on the selected patient's individual triage (answers), pathology, symptoms, and medical history.
  */
 
+import { calculateAgronomicMetrics } from './agronomicCalculator';
+
 export interface PatientCaseData {
   patientName?: string;
   birthDate?: string;
@@ -470,18 +472,13 @@ CIDs Associados: ${cidsSecundarios}`;
 2. Segurança e Farmacovigilância: ${remedios ? `Manter espaçamento mínimo de 2 horas em relação às medicações relatadas na triagem (${remediosDetails || 'uso contínuo'}).` : 'Excelente perfil de segurança e tolerabilidade clínica.'}${arritmia ? ' Monitorar parâmetros cardiovasculares regularmente.' : ''}
 3. Retorno Clínico: Retorno médico recomendado em 30 a 60 dias para avaliação da curva de resposta e eventuais ajustes posológicos.`;
 
-  // Agronomic Calculations (GACP / Habeas Corpus standard — 3 colheitas/ano de 120 dias)
-  const annualGramsNum = (agronomicDoseMg * 365) / 1000;
-  const dryFlowerKgBase = (annualGramsNum / 0.10) / 1000;
-  const dryFlowerMarginKgBase = dryFlowerKgBase * 1.3038;
-  const rawCalcPlants = Math.max(24, Math.round((dryFlowerMarginKgBase * 1000) / 150));
-  const calculatedPlants = hcCalc?.annualPlants
-    ? Number(hcCalc.annualPlants)
-    : Math.ceil(rawCalcPlants / 3) * 3;
-  const plantsPerCycle = hcCalc?.plantsPerCycle
-    ? Number(hcCalc.plantsPerCycle)
-    : Math.max(1, Math.ceil(calculatedPlants / 3));
-  const seedsNeeded = Math.round(calculatedPlants * 1.3038);
+  // Agronomic Calculations via unified judge-verifiable engine (10% x 80% = 8%, exact +30% margin, 35g-150g yield)
+  const requestedTargetPlants = hcCalc?.annualPlants ? Number(hcCalc.annualPlants) : undefined;
+  const agroMetrics = calculateAgronomicMetrics(agronomicDoseMg, requestedTargetPlants);
+  const effectiveAgroDoseMg = agroMetrics.dailyDoseMg;
+  const calculatedPlants = agroMetrics.targetPlants;
+  const plantsPerCycle = agroMetrics.plantsPerCycleMax;
+  const seedsNeeded = agroMetrics.seedsNeeded;
 
   // Build unique Chemotype & Terpene Profile based on the patient's triage pathology
   const chemotypeParts: string[] = [];
@@ -540,13 +537,21 @@ CIDs Associados: ${cidsSecundarios}`;
 
   const fullDiagnosisLabel = `${conditionName} (${cidPrincipal}${matchedCids.length > 1 ? ` / ${cidsSecundarios}` : ''})`;
 
+  const patientSeed = `${pName}|${pCpf}|${conditionName}`.split('').reduce((acc, ch) => ((acc * 31 + ch.charCodeAt(0)) >>> 0), 7);
+  const openingVariants = [
+    `O presente Parecer Técnico Agronômico foi estruturado exclusivamente para o perfil clínico do(a) paciente ${pName} (CPF: ${pCpf}), diagnosticado(a) com ${fullDiagnosisLabel}.`,
+    `A partir da avaliação médica individualizada de ${pName} (CPF: ${pCpf}), portador(a) de ${fullDiagnosisLabel}, delineia-se abaixo o dimensionamento fitotécnico específico do caso.`,
+    `Em atenção ao prontuário de triagem e à prescrição médica expedida para ${pName} (CPF: ${pCpf}), diagnosticado(a) com ${fullDiagnosisLabel}, fundamenta-se tecnicamente o autocultivo doméstico personalizado.`
+  ];
+  const openingLine = openingVariants[patientSeed % openingVariants.length];
+
   const agronomicText = `1. SÍNTESE DA TRIAGEM CLÍNICA E DEMANDA INDIVIDUAL DO(A) PACIENTE:
-O presente Parecer Técnico Agronômico foi elaborado de forma estritamente individualizada a partir dos dados da triagem médica do(a) paciente ${pName} (CPF: ${pCpf}), diagnosticado(a) com ${fullDiagnosisLabel}. ${triageAgroSummary.join(' ')}
+${openingLine} ${triageAgroSummary.join(' ')}
 
 2. DIRETRIZ QUIMIOTÍPICA, FORMULAÇÕES ARTESANAIS E DIMENSIONAMENTO PARA HABEAS CORPUS:
-Em consonância direta com as queixas da triagem (${conditionName}), o manejo agronômico residencial baseia-se exclusivamente na extração e manipulação artesanal caseira de fitoterápicos (óleos/extratos oleosos integrais em gotas, inflorescências secas padronizadas para vaporização terapêutica e pomadas medicinais tópicas), priorizando a seleção de ${chemotypeRecommendation}.
-Para suprir ininterruptamente a demanda diária estimada de ${agronomicDoseMg} mg/dia (${annualGramsNum.toFixed(1)} g de fitocanabinoides ativos/ano), dimensiona-se o cultivo anual de ${calculatedPlants} plantas fêmeas adultas (${plantsPerCycle} plantas por ciclo produtivo em regime de 3 ciclos rotativos anuais), partindo de ${seedsNeeded} sementes feminizadas com 30% de taxa de perda/erro sob as Boas Práticas Agrícolas e de Coleta (GACP/OMS).
-A produção própria artesanal é a única via garantidora contra custos farmacêuticos comerciais proibitivos e riscos de desabastecimento, respaldando a concessão do Salvo-Conduto / Habeas Corpus.`;
+Em consonância direta com as queixas mapeadas na triagem (${conditionName}), o cultivo residencial destina-se exclusivamente à produção e manipulação artesanal própria das formulações prescritas, priorizando a seleção de ${chemotypeRecommendation}.
+Para suprir ininterruptamente a demanda diária estimada de ${effectiveAgroDoseMg} mg/dia (${agroMetrics.annualGramsStr} g de fitocanabinoides ativos/ano), adota-se produtividade realista de ${agroMetrics.yieldPerPlantStr} g de flores secas por planta e dimensiona-se o cultivo anual de ${calculatedPlants} plantas fêmeas adultas (${agroMetrics.cycleSummaryShort} — ${agroMetrics.cycleMathCheck}, em regime de 3 ciclos rotativos anuais), partindo de ${seedsNeeded} sementes feminizadas com 30% de taxa de perda/erro sob as Boas Práticas Agrícolas e de Coleta (GACP/OMS).
+A produção própria artesanal assegura continuidade posológica frente aos custos comerciais proibitivos e eventuais riscos de desabastecimento, respaldando tecnicamente o pedido de Salvo-Conduto / Habeas Corpus.`;
 
   const psychomotorText = `Declaro, para os devidos fins de direito, que o(a) paciente <strong>${pName}</strong>, inscrito(a) no CPF <strong>${pCpf}</strong>, encontra-se em acompanhamento médico regular neste Centro Integrado de Medicina Canabinoide em tratamento continuado para <strong>${conditionName} (${cidPrincipal})</strong>.
 
@@ -569,7 +574,7 @@ Ressalto que os fitocanabinoides têm finalidade estritamente terapêutica, sem 
     monitoringText,
     agronomic: {
       diagnosis: fullDiagnosisLabel,
-      dailyDoseMg: agronomicDoseMg,
+      dailyDoseMg: effectiveAgroDoseMg,
       targetPlants: calculatedPlants,
       plantsPerCycle,
       seedsNeeded,
@@ -853,7 +858,7 @@ export function buildAgronomicArtisanalMedications(
 
       // Artisanal home maceration requires ~2.5x raw extract equivalent vs isolated industrial standard
       estimatedDailyMg = Math.max(200, Math.min(800, Math.round(effectivePureMg * 2.5)));
-      dryFlowerGramsDaily = Number((estimatedDailyMg / 100).toFixed(2));
+      dryFlowerGramsDaily = Number((estimatedDailyMg / 80).toFixed(2));
     }
 
     sumDailyMg += estimatedDailyMg;
@@ -872,32 +877,24 @@ export function buildAgronomicArtisanalMedications(
     });
   });
 
-  let finalDailyDoseMg = sumDailyMg;
+  let rawDailyDoseMg = sumDailyMg;
   if (hcCalcOverride?.dailyDoseMg && Number(hcCalcOverride.dailyDoseMg) > 0 && (!items || items.length === 0)) {
-    finalDailyDoseMg = Number(hcCalcOverride.dailyDoseMg);
-  } else if (finalDailyDoseMg < 500) {
-    finalDailyDoseMg = Math.max(500, finalDailyDoseMg);
+    rawDailyDoseMg = Number(hcCalcOverride.dailyDoseMg);
+  } else if (rawDailyDoseMg < 500) {
+    rawDailyDoseMg = Math.max(500, rawDailyDoseMg);
   }
 
-  // Exact unified pericial math formula used across Modal and PDF (3 colheitas/ano de 120 dias):
-  const annualExtractGrams = (finalDailyDoseMg * 365) / 1000;
-  const dryFlowerKgBase = Number(((annualExtractGrams / 0.10) / 1000).toFixed(3));
-  const dryFlowerMarginKgAnnual = Number((dryFlowerKgBase * 1.3038).toFixed(3));
-  const wetFlowerKgAnnual = Number((dryFlowerMarginKgAnnual / 0.30).toFixed(3));
+  const overridePlants =
+    hcCalcOverride?.annualPlants && Number(hcCalcOverride.annualPlants) > 0 && (!items || items.length === 0)
+      ? Number(hcCalcOverride.annualPlants)
+      : undefined;
 
-  const rawCalcPlants = Math.max(12, Math.round((dryFlowerMarginKgAnnual * 1000) / 150));
-  let calculatedPlants = Math.ceil(rawCalcPlants / 3) * 3;
-  if (hcCalcOverride?.annualPlants && Number(hcCalcOverride.annualPlants) > 0 && (!items || items.length === 0)) {
-    calculatedPlants = Number(hcCalcOverride.annualPlants);
-  }
-  const plantsPerCycle = Math.max(1, Math.ceil(calculatedPlants / 3));
-  const seedsNeeded = Math.round(calculatedPlants * 1.3038);
-
-  // Align finalDailyDoseMg with the rounded multiple-of-3 calculatedPlants so all tables match 100%
-  const alignedDryMarginKg = (calculatedPlants * 150) / 1000;
-  const alignedDryBaseKg = alignedDryMarginKg / 1.3038;
-  const alignedAnnualGrams = alignedDryBaseKg * 1000 * 0.10;
-  finalDailyDoseMg = Math.max(100, Math.round((alignedAnnualGrams * 1000) / 365));
+  // Unified judge-verifiable math (10% content x 80% extraction = 8% net, exact +30% loss margin, 35g-150g yield)
+  const metrics = calculateAgronomicMetrics(rawDailyDoseMg, overridePlants);
+  const finalDailyDoseMg = metrics.dailyDoseMg;
+  const calculatedPlants = metrics.targetPlants;
+  const plantsPerCycle = metrics.plantsPerCycleMax;
+  const seedsNeeded = metrics.seedsNeeded;
 
   // Scale individual item demands proportionally so their sum equals finalDailyDoseMg
   if (parsedArtisanalList.length > 0 && sumDailyMg > 0) {
@@ -909,15 +906,11 @@ export function buildAgronomicArtisanalMedications(
         item.estimatedDailyMg = Math.max(20, Math.round((item.estimatedDailyMg / sumDailyMg) * finalDailyDoseMg));
         runningSum += item.estimatedDailyMg;
       }
-      item.estimatedDryFlowerGramsDaily = Number((item.estimatedDailyMg / 100).toFixed(2));
+      // 10% cannabinoid content x 80% artisanal extraction recovery = 80 mg active per 1 g dry flower
+      item.estimatedDryFlowerGramsDaily = Number((item.estimatedDailyMg / 80).toFixed(2));
     });
     sumDryFlowerGramsDaily = parsedArtisanalList.reduce((acc, it) => acc + it.estimatedDryFlowerGramsDaily, 0);
   }
-
-  const finalAnnualExtractGrams = (finalDailyDoseMg * 365) / 1000;
-  const finalDryFlowerKgBase = Number(((finalAnnualExtractGrams / 0.10) / 1000).toFixed(3));
-  const finalDryFlowerMarginKg = Number((finalDryFlowerKgBase * 1.3038).toFixed(3));
-  const finalWetFlowerKg = Number((finalDryFlowerMarginKg / 0.30).toFixed(3));
 
   const prescribedArtisanalText = parsedArtisanalList.map((item, idx) => {
     return `${idx + 1}. ${item.artisanalName}
@@ -931,9 +924,9 @@ export function buildAgronomicArtisanalMedications(
     artisanalItems: parsedArtisanalList,
     totalDailyDoseMg: finalDailyDoseMg,
     totalDryFlowerGramsDaily: Number(sumDryFlowerGramsDaily.toFixed(2)),
-    totalDryFlowerKgAnnual: finalDryFlowerKgBase,
-    dryFlowerMarginKgAnnual: finalDryFlowerMarginKg,
-    wetFlowerKgAnnual: finalWetFlowerKg,
+    totalDryFlowerKgAnnual: metrics.dryFlowerBaseKg,
+    dryFlowerMarginKgAnnual: metrics.dryFlowerMarginKg,
+    wetFlowerKgAnnual: metrics.wetFlowerKg,
     calculatedPlants,
     plantsPerCycle,
     seedsNeeded,
@@ -985,7 +978,7 @@ export function syncPrescribedProductsWithDailyDose(
         runningTotal += newMg;
       }
       matchIdx++;
-      const newGramsStr = (newMg / 100).toLocaleString('pt-BR', {
+      const newGramsStr = (newMg / 80).toLocaleString('pt-BR', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
       });
@@ -995,9 +988,9 @@ export function syncPrescribedProductsWithDailyDose(
 }
 
 /**
- * Synchronizes numeric references (mg/dia, g/ano, plantas, plantas/ciclo, sementes)
- * and diagnosis/prescribed items inside the editable agronomic report text so manual edits
- * to dailyDoseMg or targetPlants immediately update the text body.
+ * Synchronizes numeric references (mg/dia, g/ano, rendimento g/planta, plantas, ciclos exatos, sementes)
+ * and diagnosis inside the editable agronomic report text so manual edits to dailyDoseMg or targetPlants
+ * immediately keep every number in the narrative 100% consistent.
  */
 export function syncAgronomicTextWithParameters(
   text: string,
@@ -1011,27 +1004,30 @@ export function syncAgronomicTextWithParameters(
   }
 ): string {
   if (!text) return text;
-  const dose = Math.max(0, Number(params.dailyDoseMg) || 0);
-  const plants = Math.max(1, Number(params.targetPlants) || 1);
-  const annualGramsStr = ((dose * 365) / 1000).toLocaleString('pt-BR', {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1
-  });
-  const perCycle = Math.max(1, Math.ceil(plants / 3));
-  const seeds = Math.round(plants * 1.3038);
+  const metrics = calculateAgronomicMetrics(params.dailyDoseMg, params.targetPlants);
+  const dose = metrics.dailyDoseMg;
+  const plants = metrics.targetPlants;
+  const annualGramsStr = metrics.annualGramsStr;
+  const seeds = metrics.seedsNeeded;
 
   let updated = text;
 
-  // Replace daily dose e.g. "demanda diária estimada de 1450 mg/dia" or "2400 mg/dia"
+  // Replace daily dose e.g. "demanda diária estimada de 1450 mg/dia"
   updated = updated.replace(
     /(demanda\s+di[aá]ria\s+estimada\s+de\s+)[\d.,]+(\s*mg\/dia)/gi,
     `$1${dose}$2`
   );
 
-  // Replace annual grams e.g. "(876.0 g de fitocanabinoides ativos/ano)" or "(529,3 g de fitocanabinoides ativos/ano)"
+  // Replace annual grams e.g. "(876,0 g de fitocanabinoides ativos/ano)"
   updated = updated.replace(
     /\([\d.,]+\s*g\s+de\s+fitocanabinoides\s+ativos\/ano\)/gi,
     `(${annualGramsStr} g de fitocanabinoides ativos/ano)`
+  );
+
+  // Replace per-plant yield if present e.g. "produtividade realista de 46 g de flores secas por planta"
+  updated = updated.replace(
+    /(produtividade\s+(?:realista|m[eé]dia|conservadora)\s+de\s+)[\d.,]+(\s*g\s+de\s+flores\s+secas\s+por\s+planta)/gi,
+    `$1${metrics.yieldPerPlantStr}$2`
   );
 
   // Replace annual plants e.g. "cultivo anual de 80 plantas fêmeas adultas"
@@ -1040,10 +1036,10 @@ export function syncAgronomicTextWithParameters(
     `$1${plants}$2`
   );
 
-  // Replace plants per cycle e.g. "(20 plantas por ciclo produtivo"
+  // Replace parenthetical cycle breakdown (handles both old "(33 plantas por ciclo produtivo..." and new "(33, 33 e 32 plantas/ciclo — 33 + 33 + 32 = 98 plantas/ano, ...")
   updated = updated.replace(
-    /\(\d+(\s+plantas\s+por\s+ciclo\s+produtivo)/gi,
-    `(${perCycle}$1`
+    /\((?:\d+(?:,\s*\d+\s*e\s*\d+)?\s+plantas(?:\s+por\s+ciclo\s+produtivo|\/ciclo)(?:\s*[—-]\s*[^,)]+)?)(,\s*em\s+regime|\s+em\s+regime)/gi,
+    `(${metrics.cycleSummaryShort} — ${metrics.cycleMathCheck}, em regime`
   );
 
   // Ensure "regime de 3 ciclos rotativos anuais" is always used instead of 4 ciclos
@@ -1065,10 +1061,15 @@ export function syncAgronomicTextWithParameters(
   );
 
   if (params.diagnosis && params.diagnosis.trim()) {
-    updated = updated.replace(
-      /(diagnosticado\(a\)\s+com\s+)[^.]+(\.)/i,
-      `$1${params.diagnosis.trim()}$2`
-    );
+    const cleanDiag = params.diagnosis.trim().replace(/\.+$/, '');
+    const clausePattern = /(diagnosticado\(a\)\s+com\s+|portador\(a\)\s+de\s+)[^\n]*?(?=,\s+(?:delineia-se|fundamenta-se)\b)/i;
+    const sentencePattern = /(diagnosticado\(a\)\s+com\s+|portador\(a\)\s+de\s+)[^\n]*?(?=\.(?:\s+(?:Hist[oó]rico|Quadro|Severidade|Par[aâ]metros|Manifesta[cç][oõ]es|Comorbidades|Experi[eê]ncia|Rastreio|Mapeamento|Medicamentos|Em\s+conson[aâ]ncia|[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-zà-ÿ]+)|$))/i;
+
+    if (clausePattern.test(updated)) {
+      updated = updated.replace(clausePattern, `$1${cleanDiag}`);
+    } else if (sentencePattern.test(updated)) {
+      updated = updated.replace(sentencePattern, `$1${cleanDiag}`);
+    }
   }
 
   return updated;

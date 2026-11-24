@@ -1,6 +1,7 @@
 import { useAdminStore } from '../store/useAdminStore';
 import { useState, useEffect, useRef, useMemo, memo } from 'react';
 import { useStore } from '../store/useStore';
+import { calculateAgronomicMetrics } from '../utils/agronomicCalculator';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import Markdown from 'react-markdown';
@@ -4697,11 +4698,13 @@ export function DoctorDashboardScreen() {
         prescribedProducts: finalPrescribed
       }, targetPatientId);
 
-      const annualGrams = ((finalDailyDose * 365) / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
-      const dryFlowerMargin = (((finalDailyDose * 365 / 1000) / 0.10 / 1000) * 1.3038).toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
-      const wetFlower = (((((finalDailyDose * 365 / 1000) / 0.10 / 1000) * 1.3038) / 0.30)).toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
-      const seeds = Math.round(finalTargetPlants * 1.3038);
-      const perCycle = Math.max(1, Math.ceil(finalTargetPlants / 3));
+      const agroMetrics = calculateAgronomicMetrics(finalDailyDose, finalTargetPlants, {
+        alignDoseIfOutOfRange: true
+      });
+      const annualGrams = agroMetrics.annualGramsStr;
+      const dryFlowerMargin = agroMetrics.dryFlowerMarginKgStr;
+      const wetFlower = agroMetrics.wetFlowerKgStr;
+      const seeds = agroMetrics.seedsNeeded;
 
       const pdfBlob = await generateAgronomicReportPDF(finalName, {
         patientId: targetPatientId,
@@ -4713,8 +4716,8 @@ export function DoctorDashboardScreen() {
         agronomistCrea: finalCrea,
         diagnosis: finalDiagnosis,
         prescribedProducts: finalPrescribed,
-        dailyDoseMg: finalDailyDose,
-        targetPlants: finalTargetPlants,
+        dailyDoseMg: agroMetrics.dailyDoseMg,
+        targetPlants: agroMetrics.targetPlants,
         customText: finalText,
         answers: defaults.patientAnswers,
         returnBlob: true
@@ -4756,7 +4759,7 @@ export function DoctorDashboardScreen() {
         sender: 'doctor',
         type: 'agronomic_report',
         docType: 'laudo_agronomico',
-        text: `🌱 **Parecer Técnico Agronômico Emitido (Salvo-Conduto / HC)**\n\n- **Paciente:** ${finalName}\n- **CPF:** ${finalCpf}\n- **Consultor e Eng. Agrônomo:** ${finalAgronomist} (${finalCrea})\n- **Indicações Técnicas:** Cultivo pessoal de *Cannabis sativa L.* para produção e extração artesanal própria de fitofármacos (GACP / CF/88 Art. 196)\n- **Patologias / CIDs:** ${finalDiagnosis}\n- **Demanda Farmacológica:** ${finalDailyDose} mg/dia de substâncias ativas em formulações artesanais integrais (~${annualGrams}g de canabinoides/ano)\n- **Biomassa Seca Requerida:** ~${dryFlowerMargin} kg flores secas/ano (com 30% de margem de segurança agronômica)\n- **Biomassa Fresca (Flores Molhadas):** ~${wetFlower} kg colhidas/ano (perda hídrica 70-80% na secagem/cura)\n- **Dimensionamento Autorizado:** ${finalTargetPlants} plantas anuais (${perCycle} plantas por ciclo em floração, 3 safras/ano)\n- **Propágulos / Sementes Feminizadas:** ${seeds} unidades (+30% de taxa de perda/erro)\n\nO Parecer Pericial oficial de 3 páginas para instrução de ação de Habeas Corpus Preventivo em PDF está disponível para download.`,
+        text: `🌱 **Parecer Técnico Agronômico Emitido (Salvo-Conduto / HC)**\n\n- **Paciente:** ${finalName}\n- **CPF:** ${finalCpf}\n- **Consultor e Eng. Agrônomo:** ${finalAgronomist} (${finalCrea})\n- **Indicações Técnicas:** Cultivo pessoal de *Cannabis sativa L.* para produção e extração artesanal própria de fitofármacos (GACP / CF/88 Art. 196)\n- **Patologias / CIDs:** ${finalDiagnosis}\n- **Demanda Farmacológica:** ${agroMetrics.dailyDoseMg} mg/dia de substâncias ativas (~${annualGrams} g de canabinoides/ano)\n- **Biomassa Seca Requerida:** ${dryFlowerMargin} kg flores secas/ano (10% teor × 80% extração + 30% margem agronômica)\n- **Biomassa Fresca (Flores Molhadas):** ${wetFlower} kg colhidas/ano (~78% perda hídrica na secagem/cura)\n- **Rendimento Estimado:** ${agroMetrics.yieldPerPlantStr} g de flores secas/planta${agroMetrics.requiresScientificJustification ? ' (com embasamento científico Vanhove et al., 2011/2012; Backer et al., 2019)' : ''}\n- **Dimensionamento Autorizado:** ${agroMetrics.targetPlants} plantas anuais (${agroMetrics.cycleSummaryShort} • ${agroMetrics.cycleMathCheck})\n- **Propágulos / Sementes Feminizadas:** ${seeds} unidades (+30% de taxa de perda/erro)\n\nO Parecer Pericial oficial para instrução de ação de Habeas Corpus Preventivo em PDF está disponível para download.`,
         attachment: {
           name: fileName,
           url: fileUrl || '',

@@ -12,6 +12,10 @@ import {
   syncAgronomicTextWithParameters,
   syncPrescribedProductsWithDailyDose
 } from './clinicalReportGenerator';
+import {
+  calculateAgronomicMetrics,
+  buildUniquePatientAgronomicNarrative
+} from './agronomicCalculator';
 
 export interface PrescriptionItemData {
   name: string;
@@ -2821,19 +2825,21 @@ export const generateAgronomicReportPDF = async (userName: string, agronomicData
 
   const diagnosis = agronomicData?.diagnosis || personalized.agronomic.diagnosis;
 
-  // Determine dailyMg and targetPlants
-  const dailyMg = Number(agronomicData?.dailyDoseMg || personalized.agronomic.dailyDoseMg || 1764);
-  const rawAnnualGrams = (dailyMg * 365) / 1000;
-  const rawDryMarginKg = ((rawAnnualGrams / 0.10) / 1000) * 1.3038;
-  const rawCalculatedPlants = Math.max(6, Math.ceil(Math.round((rawDryMarginKg * 1000) / 150) / 3) * 3);
+  // Determine unified, 100% judge-verifiable dailyMg, targetPlants, yieldPerPlantGrams, cycles & biomass
+  const requestedDailyMg = Number(agronomicData?.dailyDoseMg || personalized.agronomic.dailyDoseMg || 1764);
+  const requestedTargetPlants = agronomicData?.targetPlants
+    ? Number(agronomicData.targetPlants)
+    : personalized.agronomic.targetPlants
+    ? Number(personalized.agronomic.targetPlants)
+    : undefined;
 
-  const targetPlants = Number(agronomicData?.targetPlants || personalized.agronomic.targetPlants || rawCalculatedPlants || 120);
+  const metrics = calculateAgronomicMetrics(requestedDailyMg, requestedTargetPlants, {
+    alignDoseIfOutOfRange: true
+  });
 
-  // Divisão em 3 momentos de colheita ao longo do ano (ciclos de 120 dias)
-  const plantsPerCycle = agronomicData?.plantsPerCycle || Math.max(1, Math.ceil(targetPlants / 3));
-
-  // Importação estimada de sementes feminizadas com 30% de taxa de perda/erro
-  const seedsNeeded = agronomicData?.seedsNeeded || Math.round(targetPlants * 1.3038);
+  const dailyMg = metrics.dailyDoseMg;
+  const targetPlants = metrics.targetPlants;
+  const seedsNeeded = metrics.seedsNeeded;
 
   const rawPrescribedProductsText = (agronomicData?.prescribedProducts || '').trim();
   const prescribedProductsText = syncPrescribedProductsWithDailyDose(rawPrescribedProductsText, dailyMg);
@@ -2848,27 +2854,24 @@ export const generateAgronomicReportPDF = async (userName: string, agronomicData
     prescribedProducts: prescribedProductsText
   });
 
-  // Technical calculations based on agronomic standards
-  const monthlyMg = Math.round(dailyMg * 31);
-  const annualMg = Math.round(dailyMg * 365);
-  const monthlyGrams = (monthlyMg / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 });
-  const annualGrams = (annualMg / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
-  const annualGramsNum = (annualMg / 1000);
+  const narrative = buildUniquePatientAgronomicNarrative({
+    patientName: sanitizedUserName,
+    cpf: patientCpf,
+    diagnosis,
+    prescribedProducts: prescribedProductsText,
+    metrics
+  });
 
-  // Fitoquímica: teor médio de 10% nas inflorescências secas; extração caseira recupera ~80%
-  const dryFlowerKgBase = Number(((annualGramsNum / 0.10) / 1000).toFixed(3));
-  const dryFlowerKgStr = agronomicData?.dryFlowerKg || dryFlowerKgBase.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  const monthlyMg = metrics.monthlyMg;
+  const annualMg = metrics.annualMg;
+  const monthlyGrams = metrics.monthlyGramsStr;
+  const annualGrams = metrics.annualGramsStr;
+  const dryFlowerKgStr = metrics.dryFlowerBaseKgStr;
+  const dryFlowerMarginKgStr = metrics.dryFlowerMarginKgStr;
+  const wetFlowerKgStr = metrics.wetFlowerKgStr;
 
-  // Margem de segurança agronômica de 30% contra pragas, doenças e perdas de cultivo
-  const dryFlowerMarginKgBase = Number((dryFlowerKgBase * 1.3038).toFixed(3));
-  const dryFlowerMarginKgStr = agronomicData?.dryFlowerMarginKg || dryFlowerMarginKgBase.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
-
-  // Perda de umidade na secagem: as inflorescências perdem entre 70% a 80% do peso em água
-  const wetFlowerKgBase = Number((dryFlowerMarginKgBase / 0.30).toFixed(3));
-  const wetFlowerKgStr = agronomicData?.wetFlowerKg || wetFlowerKgBase.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
-
-  // Helper to split any long paragraph into smaller sentence chunks so a single paragraph never overflows a page
-  const splitLongParagraph = (text: string, maxChars = 650): string[] => {
+  // Helper to split any long paragraph into smaller sentence chunks so a single paragraph never leaves large page gaps
+  const splitLongParagraph = (text: string, maxChars = 420): string[] => {
     const trimmed = text.trim();
     if (trimmed.length <= maxChars) return [trimmed];
     const sentences = trimmed.split(/(?<=[.!?])\s+/);
@@ -2945,106 +2948,113 @@ export const generateAgronomicReportPDF = async (userName: string, agronomicData
     {
       id: 'qualificacao',
       render: () => (
-        <div style={{ display: 'grid', gridTemplateColumns: '1.1fr 0.9fr', gap: '12px', backgroundColor: '#FFFFFF', border: '1.5px solid #CBD5E1', borderRadius: '8px', padding: '10px 14px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1.1fr 0.9fr', gap: '10px', backgroundColor: '#FFFFFF', border: '1.5px solid #CBD5E1', borderRadius: '6px', padding: '8px 12px' }}>
           <div>
-            <p style={{ margin: 0, fontSize: '8.5px', fontWeight: '800', color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Identificação do Paciente Requerente</p>
-            <p style={{ margin: '2px 0 0 0', fontSize: '12px', fontWeight: '800', color: '#0F172A' }}>Paciente: {sanitizedUserName}</p>
-            <p style={{ margin: '1px 0 0 0', fontSize: '10.5px', color: '#334155' }}>CPF PACIENTE: <strong>{patientCpf}</strong></p>
-            <p style={{ margin: '1px 0 0 0', fontSize: '10px', color: '#475569' }}>
+            <p style={{ margin: 0, fontSize: '8px', fontWeight: '800', color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Identificação do Paciente Requerente</p>
+            <p style={{ margin: '1px 0 0 0', fontSize: '11.5px', fontWeight: '800', color: '#0F172A' }}>Paciente: {sanitizedUserName}</p>
+            <p style={{ margin: '1px 0 0 0', fontSize: '10px', color: '#334155' }}>CPF PACIENTE: <strong>{patientCpf}</strong></p>
+            <p style={{ margin: '1px 0 0 0', fontSize: '9.5px', color: '#475569' }}>
               Indicação Clínica: <strong>{diagnosis}</strong>
             </p>
           </div>
-          <div style={{ borderLeft: '1px solid #E2E8F0', paddingLeft: '12px' }}>
-            <p style={{ margin: 0, fontSize: '8.5px', fontWeight: '800', color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Responsável Técnico Pericial</p>
-            <p style={{ margin: '2px 0 0 0', fontSize: '11.5px', fontWeight: '800', color: '#0F172A' }}>Eng. Agr. {agronomistName}</p>
-            <p style={{ margin: '1px 0 0 0', fontSize: '10.5px', color: '#334155' }}>Registro Profissional: <strong>{agronomistCrea}</strong></p>
-            <p style={{ margin: '1px 0 0 0', fontSize: '9.5px', color: '#059669', fontWeight: '600' }}>
+          <div style={{ borderLeft: '1px solid #E2E8F0', paddingLeft: '10px' }}>
+            <p style={{ margin: 0, fontSize: '8px', fontWeight: '800', color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Responsável Técnico Pericial</p>
+            <p style={{ margin: '1px 0 0 0', fontSize: '11px', fontWeight: '800', color: '#0F172A' }}>Eng. Agr. {agronomistName}</p>
+            <p style={{ margin: '1px 0 0 0', fontSize: '10px', color: '#334155' }}>Registro Profissional: <strong>{agronomistCrea}</strong></p>
+            <p style={{ margin: '1px 0 0 0', fontSize: '9px', color: '#059669', fontWeight: '600' }}>
               Perito em Fitotecnia & Fitoquímica Canabinoide
             </p>
           </div>
         </div>
       )
     },
-    {
-      id: 'sec-1',
+    ...narrative.section1Paragraphs.map((para, idx) => ({
+      id: idx === 0 ? 'sec-1-head' : `sec-1-p${idx + 1}`,
       render: () => (
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-            <span style={{ width: '3px', height: '13px', backgroundColor: '#059669', borderRadius: '2px' }}></span>
-            <h2 style={{ margin: 0, fontSize: '11px', fontWeight: '800', color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-              1. Enquadramento Técnico-Pericial e Fundamento do Salvo-Conduto para Autocultivo
-            </h2>
-          </div>
-          <div style={{ fontSize: '10.2px', lineHeight: '1.48', textAlign: 'justify', color: '#334155' }}>
-            <p style={{ margin: '0 0 5px 0', textIndent: '18px' }}>
-              O presente Parecer Técnico Agronômico destina-se a instruir pedido de <strong>Salvo-Conduto em sede de Habeas Corpus preventivo</strong> com esteio nos arts. 1º, III, 5º, <em>caput</em>, e 196 da Constituição Federal de 1988, c/c o art. 2º, parágrafo único, da Lei Federal nº 11.343/2006. O dimensionamento técnico aqui exarado fundamenta-se na necessidade comprovada de produção doméstica artesanal e ininterrupta dos medicamentos fitoterápicos prescritos pelo médico assistente — abrangendo <strong>óleos artesanais integrais em gotas, inflorescências secas para vaporização terapêutica, pomadas/bálsamos tópicos e extratos concentrados</strong>.
-            </p>
-            <p style={{ margin: 0, textIndent: '18px' }}>
-              A fim de assegurar a orientação técnica adequada para o cultivo doméstico em pequena escala voltado exclusivamente ao consumo pessoal do(a) paciente, o manejo vegetal e a extração caseira são dimensionados conforme as diretrizes internacionais da Organização Mundial da Saúde de <strong>Boas Práticas de Agricultura e Coleta (GACP — Good Agriculture and Collection Practices)</strong>, assegurando padronização dos teores de canabinoides, pureza biológica e isenção de contaminantes.
-            </p>
-          </div>
-        </div>
-      )
-    },
-    {
-      id: 'sec-2',
-      render: () => (
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-            <span style={{ width: '3px', height: '13px', backgroundColor: '#059669', borderRadius: '2px' }}></span>
-            <h2 style={{ margin: 0, fontSize: '11px', fontWeight: '800', color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-              2. Soberania Terapêutica e Inviabilidade Econômica de Medicamentos Comerciais
-            </h2>
-          </div>
-          <div style={{ fontSize: '10.2px', lineHeight: '1.48', textAlign: 'justify', color: '#334155' }}>
-            <p style={{ margin: '0 0 5px 0', textIndent: '18px' }}>
-              O autocultivo artesanal constitui a única via viável para assegurar a continuidade do tratamento sem interrupções lesivas à saúde. Os fármacos canabinoides comerciais disponíveis no mercado farmacêutico apresentam custos exorbitantes, oscilando habitualmente entre <strong>R$ 2.000,00 e R$ 5.000,00 mensais</strong>, valor financeiramente proibitivo para a realidade do(a) paciente.
-            </p>
-            <p style={{ margin: 0, textIndent: '18px' }}>
-              Ademais, a segurança da autossuficiência na produção e na manipulação artesanal própria dos óleos, pomadas e flores medicinais garante que o(a) paciente não sofra com desabastecimentos mercadológicos, custos impeditivos ou descontinuidade posológica do seu tratamento médico.
-            </p>
-          </div>
-        </div>
-      )
-    },
-    {
-      id: 'sec-3-header',
-      render: () => (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
-          <span style={{ width: '3px', height: '13px', backgroundColor: '#059669', borderRadius: '2px' }}></span>
-          <h2 style={{ margin: 0, fontSize: '11px', fontWeight: '800', color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-            3. Anamnese da Triagem, Prescrição Médica e Demanda Terapêutica Individual
-          </h2>
-        </div>
-      )
-    },
-    ...agroCustomBlocks.map((sec, sIdx) => ({
-      id: `sec-3-custom-${sIdx}`,
-      render: () => (
-        <div style={{ backgroundColor: '#F8FAFC', borderLeft: '3px solid #059669', borderTop: '1px solid #E2E8F0', borderRight: '1px solid #E2E8F0', borderBottom: '1px solid #E2E8F0', borderRadius: '4px', padding: '6px 10px', fontSize: '9.8px', lineHeight: '1.44', textAlign: 'justify', color: '#1E293B' }}>
-          {sec.title && (
-            <p style={{ margin: sec.paragraph ? '0 0 3px 0' : 0, fontSize: '9.5px', fontWeight: '800', color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.2px' }}>
-              {sec.title}
-            </p>
+          {idx === 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px' }}>
+              <span style={{ width: '3px', height: '12px', backgroundColor: '#059669', borderRadius: '2px' }}></span>
+              <h2 style={{ margin: 0, fontSize: '10.5px', fontWeight: '800', color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                {narrative.section1Title}
+              </h2>
+            </div>
           )}
-          {sec.paragraph && (
-            <p style={{ margin: 0 }}>
-              {sec.paragraph}
-            </p>
-          )}
+          <p style={{ margin: 0, fontSize: '9.9px', lineHeight: '1.44', textAlign: 'justify', color: '#334155', textIndent: '16px' }}>
+            {para}
+          </p>
         </div>
       )
     })),
+    ...narrative.section2Paragraphs.map((para, idx) => ({
+      id: idx === 0 ? 'sec-2-head' : `sec-2-p${idx + 1}`,
+      render: () => (
+        <div>
+          {idx === 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px' }}>
+              <span style={{ width: '3px', height: '12px', backgroundColor: '#059669', borderRadius: '2px' }}></span>
+              <h2 style={{ margin: 0, fontSize: '10.5px', fontWeight: '800', color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                {narrative.section2Title}
+              </h2>
+            </div>
+          )}
+          <p style={{ margin: 0, fontSize: '9.9px', lineHeight: '1.44', textAlign: 'justify', color: '#334155', textIndent: '16px' }}>
+            {para}
+          </p>
+        </div>
+      )
+    })),
+    ...(agroCustomBlocks.length > 0
+      ? agroCustomBlocks.map((sec, sIdx) => ({
+          id: sIdx === 0 ? 'sec-3-first' : `sec-3-custom-${sIdx}`,
+          render: () => (
+            <div>
+              {sIdx === 0 && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
+                  <span style={{ width: '3px', height: '12px', backgroundColor: '#059669', borderRadius: '2px' }}></span>
+                  <h2 style={{ margin: 0, fontSize: '10.5px', fontWeight: '800', color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                    3. Anamnese da Triagem, Prescrição Médica e Demanda Terapêutica Individual
+                  </h2>
+                </div>
+              )}
+              <div style={{ backgroundColor: '#F8FAFC', borderLeft: '3px solid #059669', borderTop: '1px solid #E2E8F0', borderRight: '1px solid #E2E8F0', borderBottom: '1px solid #E2E8F0', borderRadius: '4px', padding: '5px 9px', fontSize: '9.6px', lineHeight: '1.42', textAlign: 'justify', color: '#1E293B' }}>
+                {sec.title && (
+                  <p style={{ margin: sec.paragraph ? '0 0 2px 0' : 0, fontSize: '9.2px', fontWeight: '800', color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.2px' }}>
+                    {sec.title}
+                  </p>
+                )}
+                {sec.paragraph && (
+                  <p style={{ margin: 0 }}>
+                    {sec.paragraph}
+                  </p>
+                )}
+              </div>
+            </div>
+          )
+        }))
+      : [
+          {
+            id: 'sec-3-header',
+            render: () => (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
+                <span style={{ width: '3px', height: '12px', backgroundColor: '#059669', borderRadius: '2px' }}></span>
+                <h2 style={{ margin: 0, fontSize: '10.5px', fontWeight: '800', color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                  3. Anamnese da Triagem, Prescrição Médica e Demanda Terapêutica Individual
+                </h2>
+              </div>
+            )
+          }
+        ]),
     ...prescribedItemChunks.map((itemText, pIdx) => ({
       id: `sec-3-presc-item-${pIdx}`,
       render: () => (
-        <div style={{ backgroundColor: '#F0FDF4', border: '1px solid #BBF7D0', borderLeft: '3px solid #059669', borderRadius: '4px', padding: '5px 10px' }}>
+        <div style={{ backgroundColor: '#F0FDF4', border: '1px solid #BBF7D0', borderLeft: '3px solid #059669', borderRadius: '4px', padding: '4.5px 9px' }}>
           {pIdx === 0 && (
-            <p style={{ margin: '0 0 3px 0', fontSize: '8.8px', fontWeight: '800', color: '#065F46', textTransform: 'uppercase', borderBottom: '1px solid #BBF7D0', paddingBottom: '2px' }}>
+            <p style={{ margin: '0 0 2.5px 0', fontSize: '8.5px', fontWeight: '800', color: '#065F46', textTransform: 'uppercase', borderBottom: '1px solid #BBF7D0', paddingBottom: '2px' }}>
               Protocolo Prescrito Vinculado ao Dimensionamento (Preparações Artesanais):
             </p>
           )}
-          <p style={{ margin: 0, fontSize: '9.3px', lineHeight: '1.4', color: '#064E3B', whiteSpace: 'pre-line' }}>
+          <p style={{ margin: 0, fontSize: '9.1px', lineHeight: '1.38', color: '#064E3B', whiteSpace: 'pre-line' }}>
             {itemText}
           </p>
         </div>
@@ -3053,8 +3063,8 @@ export const generateAgronomicReportPDF = async (userName: string, agronomicData
     {
       id: 'sec-3-concl',
       render: () => (
-        <p style={{ margin: 0, fontSize: '10.2px', lineHeight: '1.48', textAlign: 'justify', color: '#334155', textIndent: '18px' }}>
-          No caso do(a) paciente <strong>{sanitizedUserName}</strong>, conforme prescrição médica oficial que baliza este parecer técnico, o quadro clínico de <strong>{diagnosis}</strong> demanda tratamento com formulações artesanais de produção e extração própria (óleos integrais com espectro completo de fitocanabinoides, inflorescências medicinais secas padronizadas para inalação em vaporizador térmico medicinal em crises álgicas ou insônia aguda, pomadas/bálsamos tópicos e/ou extratos concentrados), instruindo o dimensionamento fitotécnico e a biomassa a seguir demonstrada.
+        <p style={{ margin: 0, fontSize: '9.9px', lineHeight: '1.44', textAlign: 'justify', color: '#334155', textIndent: '16px' }}>
+          {narrative.section3Closing}
         </p>
       )
     },
@@ -3062,186 +3072,220 @@ export const generateAgronomicReportPDF = async (userName: string, agronomicData
       id: 'sec-4',
       render: () => (
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-            <span style={{ width: '3px', height: '13px', backgroundColor: '#059669', borderRadius: '2px' }}></span>
-            <h2 style={{ margin: 0, fontSize: '11px', fontWeight: '800', color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px' }}>
+            <span style={{ width: '3px', height: '12px', backgroundColor: '#059669', borderRadius: '2px' }}></span>
+            <h2 style={{ margin: 0, fontSize: '10.5px', fontWeight: '800', color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
               4. Dosimetria Farmacológica e Consumo Anual Estimado
             </h2>
           </div>
-          <p style={{ margin: '0 0 5px 0', fontSize: '10.2px', color: '#334155', textAlign: 'justify', textIndent: '18px' }}>
-            Extrapolando o consumo dos extratos artesanais integrais prescritos para intervalos diários, mensais e anuais de uso terapêutico ininterrupto, temos a seguinte dosimetria de substância ativa (CBD/THC/CBG):
+          <p style={{ margin: '0 0 4px 0', fontSize: '9.9px', color: '#334155', textAlign: 'justify', textIndent: '16px', lineHeight: '1.42' }}>
+            {narrative.section4Intro}
           </p>
-          <div style={{ backgroundColor: '#F8FAFC', border: '1px solid #CBD5E1', borderRadius: '6px', padding: '8px 12px', display: 'grid', gridTemplateColumns: '1fr 1fr 1.2fr', gap: '10px', fontSize: '10px' }}>
+          <div style={{ backgroundColor: '#F8FAFC', border: '1px solid #CBD5E1', borderRadius: '6px', padding: '6px 10px', display: 'grid', gridTemplateColumns: '1fr 1fr 1.2fr', gap: '8px', fontSize: '9.8px' }}>
             <div>
-              <span style={{ fontSize: '8.5px', fontWeight: '700', color: '#64748B', textTransform: 'uppercase' }}>Consumo Diário:</span>
-              <p style={{ margin: '1px 0 0 0', fontWeight: '800', color: '#065F46', fontSize: '11.5px' }}>{dailyMg} mg / dia</p>
-              <span style={{ fontSize: '8.5px', color: '#64748B' }}>Óleo integral + extrato bruto</span>
+              <span style={{ fontSize: '8px', fontWeight: '700', color: '#64748B', textTransform: 'uppercase' }}>Consumo Diário:</span>
+              <p style={{ margin: '1px 0 0 0', fontWeight: '800', color: '#065F46', fontSize: '11px' }}>{dailyMg} mg / dia</p>
+              <span style={{ fontSize: '8px', color: '#64748B' }}>Fitocanabinoides ativos</span>
             </div>
-            <div style={{ borderLeft: '1px solid #E2E8F0', paddingLeft: '10px' }}>
-              <span style={{ fontSize: '8.5px', fontWeight: '700', color: '#64748B', textTransform: 'uppercase' }}>Consumo Mensal (31 dias):</span>
-              <p style={{ margin: '1px 0 0 0', fontWeight: '800', color: '#0F172A', fontSize: '11.5px' }}>{monthlyGrams} g / mês</p>
-              <span style={{ fontSize: '8.5px', color: '#64748B' }}>{monthlyMg.toLocaleString('pt-BR')} mg ativos</span>
+            <div style={{ borderLeft: '1px solid #E2E8F0', paddingLeft: '8px' }}>
+              <span style={{ fontSize: '8px', fontWeight: '700', color: '#64748B', textTransform: 'uppercase' }}>Consumo Mensal (30 dias):</span>
+              <p style={{ margin: '1px 0 0 0', fontWeight: '800', color: '#0F172A', fontSize: '11px' }}>{monthlyGrams} g / mês</p>
+              <span style={{ fontSize: '8px', color: '#64748B' }}>{monthlyMg.toLocaleString('pt-BR')} mg ativos</span>
             </div>
-            <div style={{ borderLeft: '1px solid #E2E8F0', paddingLeft: '10px' }}>
-              <span style={{ fontSize: '8.5px', fontWeight: '700', color: '#64748B', textTransform: 'uppercase' }}>Consumo Anual (365 dias):</span>
-              <p style={{ margin: '1px 0 0 0', fontWeight: '800', color: '#0F172A', fontSize: '11.5px' }}>{annualGrams} g / ano</p>
-              <span style={{ fontSize: '8.5px', color: '#64748B' }}>{annualMg.toLocaleString('pt-BR')} mg fitocanabinoides</span>
+            <div style={{ borderLeft: '1px solid #E2E8F0', paddingLeft: '8px' }}>
+              <span style={{ fontSize: '8px', fontWeight: '700', color: '#64748B', textTransform: 'uppercase' }}>Consumo Anual (365 dias):</span>
+              <p style={{ margin: '1px 0 0 0', fontWeight: '800', color: '#0F172A', fontSize: '11px' }}>{annualGrams} g / ano</p>
+              <span style={{ fontSize: '8px', color: '#64748B' }}>{annualMg.toLocaleString('pt-BR')} mg fitocanabinoides</span>
             </div>
           </div>
         </div>
       )
     },
-    {
-      id: 'sec-5',
+    ...narrative.section5Paragraphs.map((para, idx) => ({
+      id: idx === 0 ? 'sec-5-head' : `sec-5-p${idx + 1}`,
       render: () => (
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-            <span style={{ width: '3px', height: '13px', backgroundColor: '#059669', borderRadius: '2px' }}></span>
-            <h2 style={{ margin: 0, fontSize: '11px', fontWeight: '800', color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-              5. Fitoquímica, Eficiência de Extração & Relação Flor Seca / Molhada
-            </h2>
-          </div>
-          <div style={{ fontSize: '10.2px', lineHeight: '1.48', textAlign: 'justify', color: '#334155' }}>
-            <p style={{ margin: '0 0 5px 0', textIndent: '18px' }}>
-              Considerando que o conteúdo médio de canabinoides nas variedades terapêuticas de <em>Cannabis</em> é de <strong>10% em peso seco de flores</strong>, e que a extração artesanal na residência do paciente (sem equipamentos industriais de CO2 supercrítico) atinge uma <strong>eficiência média de recuperação de 80%</strong> das moléculas presentes na biomassa vegetal, a cada 100g de flores secas obtêm-se 10g de extrato bruto concentrado.
-            </p>
-            <p style={{ margin: 0, textIndent: '18px' }}>
-              Para obter os {annualGrams}g anuais prescritos, o cultivo exigiria {dryFlowerKgStr} kg de flores secas anuais. Aplicando-se a <strong>taxa de segurança agronômica de 30% de perdas</strong> (pragas, fungos e oscilações climáticas), o cultivo deve garantir a colheita de <strong>{dryFlowerMarginKgStr} kg de flores secas por ano</strong>. Considerando que as inflorescências perdem entre <strong>70% a 80% de seu peso em água na secagem</strong> e que cada planta indoor rende de 100g a 150g secas por ciclo de 120 dias, o paciente deverá colher <strong>{wetFlowerKgStr} kg de flores molhadas (frescas)</strong>.
-            </p>
-          </div>
+          {idx === 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px' }}>
+              <span style={{ width: '3px', height: '12px', backgroundColor: '#059669', borderRadius: '2px' }}></span>
+              <h2 style={{ margin: 0, fontSize: '10.5px', fontWeight: '800', color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                5. Fitoquímica, Eficiência de Extração & Relação Flor Seca / Molhada
+              </h2>
+            </div>
+          )}
+          <p style={{ margin: 0, fontSize: '9.9px', lineHeight: '1.44', textAlign: 'justify', color: '#334155', textIndent: '16px' }}>
+            {para}
+          </p>
         </div>
       )
-    },
+    })),
     {
-      id: 'quadro-1',
+      id: 'quadro-1-table',
       render: () => (
         <div>
-          <h3 style={{ margin: '0 0 5px 0', fontSize: '10px', fontWeight: '800', color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+          <h3 style={{ margin: '0 0 4px 0', fontSize: '9.8px', fontWeight: '800', color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
             Quadro 1 — Memória de Cálculo & Dimensionamento Agronômico Oficial
           </h3>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '9.5px', border: '1.5px solid #CBD5E1', marginBottom: '8px' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '9.2px', border: '1.5px solid #CBD5E1' }}>
             <thead>
               <tr style={{ backgroundColor: '#F1F5F9', color: '#0F172A' }}>
-                <th style={{ border: '1px solid #CBD5E1', padding: '4.5px 8px', textAlign: 'left', fontWeight: '800' }}>Parâmetro Agronômico / Terapêutico</th>
-                <th style={{ border: '1px solid #CBD5E1', padding: '4.5px 8px', textAlign: 'center', fontWeight: '800' }}>Base de Cálculo e Referência Técnica</th>
-                <th style={{ border: '1px solid #CBD5E1', padding: '4.5px 8px', textAlign: 'right', fontWeight: '800' }}>Quantitativo Técnico</th>
+                <th style={{ border: '1px solid #CBD5E1', padding: '4px 7px', textAlign: 'left', fontWeight: '800' }}>Parâmetro Agronômico / Terapêutico</th>
+                <th style={{ border: '1px solid #CBD5E1', padding: '4px 7px', textAlign: 'center', fontWeight: '800' }}>Base de Cálculo e Referência Técnica</th>
+                <th style={{ border: '1px solid #CBD5E1', padding: '4px 7px', textAlign: 'right', fontWeight: '800' }}>Quantitativo Técnico</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td style={{ border: '1px solid #CBD5E1', padding: '4px 8px' }}>Demanda Diária de Princípio Ativo</td>
-                <td style={{ border: '1px solid #CBD5E1', padding: '4px 8px', textAlign: 'center' }}>Posologia Médica Prescrita</td>
-                <td style={{ border: '1px solid #CBD5E1', padding: '4px 8px', textAlign: 'right', fontWeight: 'bold' }}>{dailyMg} mg / dia</td>
+                <td style={{ border: '1px solid #CBD5E1', padding: '3.5px 7px' }}>Demanda Diária de Princípio Ativo</td>
+                <td style={{ border: '1px solid #CBD5E1', padding: '3.5px 7px', textAlign: 'center' }}>Posologia Médica Prescrita</td>
+                <td style={{ border: '1px solid #CBD5E1', padding: '3.5px 7px', textAlign: 'right', fontWeight: 'bold' }}>{dailyMg} mg / dia</td>
               </tr>
               <tr style={{ backgroundColor: '#F8FAFC' }}>
-                <td style={{ border: '1px solid #CBD5E1', padding: '4px 8px' }}>Consumo Anual de Extrato / Ativos</td>
-                <td style={{ border: '1px solid #CBD5E1', padding: '4px 8px', textAlign: 'center' }}>365 dias de tratamento ininterrupto</td>
-                <td style={{ border: '1px solid #CBD5E1', padding: '4px 8px', textAlign: 'right', fontWeight: 'bold' }}>{annualGrams} g / ano</td>
+                <td style={{ border: '1px solid #CBD5E1', padding: '3.5px 7px' }}>Consumo Anual de Canabinoides</td>
+                <td style={{ border: '1px solid #CBD5E1', padding: '3.5px 7px', textAlign: 'center' }}>365 dias de tratamento ininterrupto</td>
+                <td style={{ border: '1px solid #CBD5E1', padding: '3.5px 7px', textAlign: 'right', fontWeight: 'bold' }}>{annualGrams} g / ano</td>
               </tr>
               <tr>
-                <td style={{ border: '1px solid #CBD5E1', padding: '4px 8px' }}>Teor Fitoquímico & Eficiência de Extração</td>
-                <td style={{ border: '1px solid #CBD5E1', padding: '4px 8px', textAlign: 'center' }}>10% peso seco • ~80% recuperação artesanal</td>
-                <td style={{ border: '1px solid #CBD5E1', padding: '4px 8px', textAlign: 'right' }}>{dryFlowerKgStr} kg base seca</td>
+                <td style={{ border: '1px solid #CBD5E1', padding: '3.5px 7px' }}>Teor Fitoquímico & Eficiência de Extração</td>
+                <td style={{ border: '1px solid #CBD5E1', padding: '3.5px 7px', textAlign: 'center' }}>10% peso seco × 80% recup. artesanal (÷ 0,08)</td>
+                <td style={{ border: '1px solid #CBD5E1', padding: '3.5px 7px', textAlign: 'right' }}>{dryFlowerKgStr} kg base seca</td>
               </tr>
               <tr style={{ backgroundColor: '#F8FAFC' }}>
-                <td style={{ border: '1px solid #CBD5E1', padding: '4px 8px' }}>Biomassa Seca Requerida (com 30% de margem)</td>
-                <td style={{ border: '1px solid #CBD5E1', padding: '4px 8px', textAlign: 'center' }}>Segurança contra pragas, fungos e clima</td>
-                <td style={{ border: '1px solid #CBD5E1', padding: '4px 8px', textAlign: 'right', fontWeight: 'bold', color: '#065F46' }}>{dryFlowerMarginKgStr} kg secas / ano</td>
+                <td style={{ border: '1px solid #CBD5E1', padding: '3.5px 7px' }}>Biomassa Seca Requerida (com 30% de margem)</td>
+                <td style={{ border: '1px solid #CBD5E1', padding: '3.5px 7px', textAlign: 'center' }}>Fator × 1,30 (pragas, fungos e clima)</td>
+                <td style={{ border: '1px solid #CBD5E1', padding: '3.5px 7px', textAlign: 'right', fontWeight: 'bold', color: '#065F46' }}>{dryFlowerMarginKgStr} kg secas / ano</td>
               </tr>
               <tr>
-                <td style={{ border: '1px solid #CBD5E1', padding: '4px 8px' }}>Biomassa Fresca (Flores Molhadas)</td>
-                <td style={{ border: '1px solid #CBD5E1', padding: '4px 8px', textAlign: 'center' }}>70% a 80% de perda hídrica na secagem</td>
-                <td style={{ border: '1px solid #CBD5E1', padding: '4px 8px', textAlign: 'right', fontWeight: 'bold' }}>{wetFlowerKgStr} kg molhadas / ano</td>
+                <td style={{ border: '1px solid #CBD5E1', padding: '3.5px 7px' }}>Biomassa Fresca (Flores Molhadas)</td>
+                <td style={{ border: '1px solid #CBD5E1', padding: '3.5px 7px', textAlign: 'center' }}>~78% perda hídrica ({metrics.wetPerPlantMinGrams}–{metrics.wetPerPlantMaxGrams} g/planta)</td>
+                <td style={{ border: '1px solid #CBD5E1', padding: '3.5px 7px', textAlign: 'right', fontWeight: 'bold' }}>{wetFlowerKgStr} kg molhadas / ano</td>
               </tr>
               <tr style={{ backgroundColor: '#ECFDF5', fontWeight: 'bold' }}>
-                <td style={{ border: '1px solid #CBD5E1', padding: '5px 8px', color: '#065F46' }}>Total de Plantas Recomendadas para Salvo-Conduto</td>
-                <td style={{ border: '1px solid #CBD5E1', padding: '5px 8px', textAlign: 'center', color: '#065F46' }}>120 dias/ciclo (100-150g secas/planta)</td>
-                <td style={{ border: '1px solid #CBD5E1', padding: '5px 8px', textAlign: 'right', color: '#065F46', fontSize: '10.5px' }}>{targetPlants} plantas anuais</td>
+                <td style={{ border: '1px solid #CBD5E1', padding: '4.5px 7px', color: '#065F46' }}>Total de Plantas Recomendadas para Salvo-Conduto</td>
+                <td style={{ border: '1px solid #CBD5E1', padding: '4.5px 7px', textAlign: 'center', color: '#065F46' }}>
+                  120 dias/ciclo ({metrics.yieldPerPlantStr} g secas/planta)
+                </td>
+                <td style={{ border: '1px solid #CBD5E1', padding: '4.5px 7px', textAlign: 'right', color: '#065F46', fontSize: '10px' }}>{targetPlants} plantas anuais</td>
               </tr>
               <tr>
-                <td style={{ border: '1px solid #CBD5E1', padding: '4px 8px' }}>Plantas em Floração por Ciclo & Sementes Anuais</td>
-                <td style={{ border: '1px solid #CBD5E1', padding: '4px 8px', textAlign: 'center' }}>3 colheitas/ano • +30% de taxa de perda/erro</td>
-                <td style={{ border: '1px solid #CBD5E1', padding: '4px 8px', textAlign: 'right', fontWeight: 'bold', color: '#065F46' }}>{plantsPerCycle} plantas/ciclo • {seedsNeeded} sementes</td>
+                <td style={{ border: '1px solid #CBD5E1', padding: '3.5px 7px' }}>Plantas em Floração por Ciclo & Sementes Anuais</td>
+                <td style={{ border: '1px solid #CBD5E1', padding: '3.5px 7px', textAlign: 'center' }}>{metrics.cycleMathCheck} • +30% perda/erro</td>
+                <td style={{ border: '1px solid #CBD5E1', padding: '3.5px 7px', textAlign: 'right', fontWeight: 'bold', color: '#065F46' }}>{metrics.cycleSummaryShort} • {seedsNeeded} sementes</td>
               </tr>
             </tbody>
           </table>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', backgroundColor: '#F8FAFC', border: '1px solid #CBD5E1', borderRadius: '6px', padding: '6px 10px' }}>
-            <div style={{ textAlign: 'center' }}>
-              <span style={{ fontSize: '8px', color: '#64748B', fontWeight: '700', textTransform: 'uppercase' }}>Flor Seca Anual</span>
-              <p style={{ margin: '1px 0 0 0', fontSize: '11.5px', fontWeight: '900', color: '#065F46' }}>{dryFlowerMarginKgStr} kg</p>
-            </div>
-            <div style={{ textAlign: 'center', borderLeft: '1px solid #E2E8F0' }}>
-              <span style={{ fontSize: '8px', color: '#64748B', fontWeight: '700', textTransform: 'uppercase' }}>Flor Molhada Anual</span>
-              <p style={{ margin: '1px 0 0 0', fontSize: '11.5px', fontWeight: '900', color: '#0F172A' }}>{wetFlowerKgStr} kg</p>
-            </div>
-            <div style={{ textAlign: 'center', borderLeft: '1px solid #E2E8F0' }}>
-              <span style={{ fontSize: '8px', color: '#64748B', fontWeight: '700', textTransform: 'uppercase' }}>Plantas Totais / Ano</span>
-              <p style={{ margin: '1px 0 0 0', fontSize: '11.5px', fontWeight: '900', color: '#065F46' }}>{targetPlants} espécimes</p>
-            </div>
-            <div style={{ textAlign: 'center', borderLeft: '1px solid #E2E8F0' }}>
-              <span style={{ fontSize: '8px', color: '#64748B', fontWeight: '700', textTransform: 'uppercase' }}>Sementes Feminizadas</span>
-              <p style={{ margin: '1px 0 0 0', fontSize: '11.5px', fontWeight: '900', color: '#0F172A' }}>{seedsNeeded} un.</p>
-            </div>
-          </div>
         </div>
       )
     },
     {
-      id: 'sec-6',
+      id: 'quadro-1-cards',
       render: () => (
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-            <span style={{ width: '3px', height: '13px', backgroundColor: '#059669', borderRadius: '2px' }}></span>
-            <h2 style={{ margin: 0, fontSize: '11px', fontWeight: '800', color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-              6. Designer de Cultivo e Planejamento Operacional Rotativo
-            </h2>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '6px', backgroundColor: '#F8FAFC', border: '1px solid #CBD5E1', borderRadius: '6px', padding: '5px 8px' }}>
+          <div style={{ textAlign: 'center' }}>
+            <span style={{ fontSize: '7.5px', color: '#64748B', fontWeight: '700', textTransform: 'uppercase' }}>Flor Seca Anual</span>
+            <p style={{ margin: '1px 0 0 0', fontSize: '10.8px', fontWeight: '900', color: '#065F46' }}>{dryFlowerMarginKgStr} kg</p>
           </div>
-          <div style={{ fontSize: '10.2px', lineHeight: '1.48', textAlign: 'justify', color: '#334155' }}>
-            <p style={{ margin: 0, textIndent: '18px' }}>
-              Para garantir que o cultivo atenda ao consumo anual do paciente de forma contínua, estabelece-se um plano dividido em <strong>3 momentos de colheita ao longo do ano</strong> (ciclo médio de 120 dias), conduzindo aproximadamente <strong>{plantsPerCycle} plantas em floração por ciclo rotativo</strong>. Considerando que apenas plantas em floração sintetizam canabinoides em concentração terapêutica, o paciente poderá manter plantas-mãe em estado vegetativo (fotoperíodo &gt;18h de luz) para clonagem ou realizar o cultivo a partir de <strong>{seedsNeeded} sementes feminizadas anuais</strong>.
-            </p>
+          <div style={{ textAlign: 'center', borderLeft: '1px solid #E2E8F0' }}>
+            <span style={{ fontSize: '7.5px', color: '#64748B', fontWeight: '700', textTransform: 'uppercase' }}>Flor Molhada</span>
+            <p style={{ margin: '1px 0 0 0', fontSize: '10.8px', fontWeight: '900', color: '#0F172A' }}>{wetFlowerKgStr} kg</p>
+          </div>
+          <div style={{ textAlign: 'center', borderLeft: '1px solid #E2E8F0' }}>
+            <span style={{ fontSize: '7.5px', color: '#64748B', fontWeight: '700', textTransform: 'uppercase' }}>Rendim./Planta</span>
+            <p style={{ margin: '1px 0 0 0', fontSize: '10.8px', fontWeight: '900', color: metrics.requiresScientificJustification ? '#B45309' : '#065F46' }}>{metrics.yieldPerPlantStr} g</p>
+          </div>
+          <div style={{ textAlign: 'center', borderLeft: '1px solid #E2E8F0' }}>
+            <span style={{ fontSize: '7.5px', color: '#64748B', fontWeight: '700', textTransform: 'uppercase' }}>Plantas / Ano</span>
+            <p style={{ margin: '1px 0 0 0', fontSize: '10.8px', fontWeight: '900', color: '#065F46' }}>{targetPlants} espécimes</p>
+          </div>
+          <div style={{ textAlign: 'center', borderLeft: '1px solid #E2E8F0' }}>
+            <span style={{ fontSize: '7.5px', color: '#64748B', fontWeight: '700', textTransform: 'uppercase' }}>Sementes Fem.</span>
+            <p style={{ margin: '1px 0 0 0', fontSize: '10.8px', fontWeight: '900', color: '#0F172A' }}>{seedsNeeded} un.</p>
           </div>
         </div>
       )
     },
-    {
-      id: 'sec-7',
+    ...(narrative.scientificNote
+      ? [
+          {
+            id: 'scientific-note-body',
+            render: () => (
+              <div style={{ backgroundColor: '#FFFBEB', border: '1px solid #FCD34D', borderLeft: '3.5px solid #D97706', borderRadius: '6px', padding: '6px 10px', fontSize: '9.1px', lineHeight: '1.38', color: '#1E293B', textAlign: 'justify' as const }}>
+                <p style={{ margin: '0 0 3px 0', fontSize: '9.4px', fontWeight: '800', color: '#92400E', textTransform: 'uppercase' }}>
+                  {narrative.scientificNote!.title}
+                </p>
+                <p style={{ margin: '0 0 4px 0' }}>{narrative.scientificNote!.intro}</p>
+                <ul style={{ margin: 0, paddingLeft: '15px' }}>
+                  {narrative.scientificNote!.bullets.map((b, i) => (
+                    <li key={i} style={{ marginBottom: i === narrative.scientificNote!.bullets.length - 1 ? 0 : '2px' }}>{b}</li>
+                  ))}
+                </ul>
+              </div>
+            )
+          },
+          {
+            id: 'scientific-note-refs',
+            render: () => (
+              <div style={{ backgroundColor: '#FEFCE8', border: '1px solid #FDE68A', borderLeft: '3.5px solid #D97706', borderRadius: '5px', padding: '5px 10px', fontSize: '8.2px', lineHeight: '1.36', color: '#475569' }}>
+                <p style={{ margin: '0 0 2px 0', fontWeight: '800', color: '#92400E', textTransform: 'uppercase' }}>Referências Científicas Citadas:</p>
+                {narrative.scientificNote!.references.map((ref, i) => (
+                  <p key={i} style={{ margin: i === narrative.scientificNote!.references.length - 1 ? 0 : '0 0 1.5px 0' }}>{i + 1}. {ref}</p>
+                ))}
+              </div>
+            )
+          }
+        ]
+      : []),
+    ...narrative.section6Paragraphs.map((para, idx) => ({
+      id: idx === 0 ? 'sec-6-head' : `sec-6-p${idx + 1}`,
       render: () => (
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-            <span style={{ width: '3px', height: '13px', backgroundColor: '#059669', borderRadius: '2px' }}></span>
-            <h2 style={{ margin: 0, fontSize: '11px', fontWeight: '800', color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-              7. Boas Práticas Agrícolas e de Coleta (GACP) & Parâmetros Indoor
-            </h2>
-          </div>
-          <div style={{ backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '6px', padding: '8px 12px', fontSize: '9.8px', lineHeight: '1.45', color: '#334155' }}>
-            <p style={{ margin: '0 0 3px 0' }}>
-              • <strong>Ambiente Indoor & Iluminação:</strong> Cultivo fechado por biossegurança e controle fitossanitário, sob painéis LED Full Spectrum (vegetativo 18h/6h; floração estrita 12h/12h).
-            </p>
-            <p style={{ margin: '0 0 3px 0' }}>
-              • <strong>Climatização, Substrato & Isenção de Agrotóxicos:</strong> Exaustão mecânica com <strong>filtro de carvão ativado</strong> (retenção de odores/terpenos), 20°C–26°C, 45%–65% UR, substrato orgânico/inerte (pH 5.8–6.5) e <strong>vedação absoluta de pesticidas sintéticos</strong>.
-            </p>
+          {idx === 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px' }}>
+              <span style={{ width: '3px', height: '12px', backgroundColor: '#059669', borderRadius: '2px' }}></span>
+              <h2 style={{ margin: 0, fontSize: '10.5px', fontWeight: '800', color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                6. Designer de Cultivo e Planejamento Operacional Rotativo
+              </h2>
+            </div>
+          )}
+          <p style={{ margin: 0, fontSize: '9.9px', lineHeight: '1.44', textAlign: 'justify', color: '#334155', textIndent: '16px' }}>
+            {para}
+          </p>
+        </div>
+      )
+    })),
+    ...narrative.section7Items.map((item, idx) => ({
+      id: idx === 0 ? 'sec-7-head' : `sec-7-item-${idx}`,
+      render: () => (
+        <div>
+          {idx === 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px' }}>
+              <span style={{ width: '3px', height: '12px', backgroundColor: '#059669', borderRadius: '2px' }}></span>
+              <h2 style={{ margin: 0, fontSize: '10.5px', fontWeight: '800', color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                {narrative.section7Title}
+              </h2>
+            </div>
+          )}
+          <div style={{ backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0', borderLeft: '3px solid #059669', borderRadius: '4px', padding: '4.5px 9px', fontSize: '9.4px', lineHeight: '1.4', color: '#334155', textAlign: 'justify' }}>
             <p style={{ margin: 0 }}>
-              • <strong>Pós-Colheita (Secagem & Cura):</strong> Secagem lenta ao abrigo de luz (18–20°C e 55% UR) por 10 a 14 dias e cura hermética (Boveda 62%) por no mínimo 30 dias para estabilização fitoquímica.
+              <strong>{item.label}:</strong> {item.text}
             </p>
           </div>
         </div>
       )
-    },
+    })),
     {
       id: 'sec-8',
       render: () => (
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-            <span style={{ width: '3px', height: '13px', backgroundColor: '#059669', borderRadius: '2px' }}></span>
-            <h2 style={{ margin: 0, fontSize: '11px', fontWeight: '800', color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px' }}>
+            <span style={{ width: '3px', height: '12px', backgroundColor: '#059669', borderRadius: '2px' }}></span>
+            <h2 style={{ margin: 0, fontSize: '10.5px', fontWeight: '800', color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
               8. Conclusão Pericial Agronômica
             </h2>
           </div>
-          <div style={{ backgroundColor: '#F0FDF4', borderLeft: '3.5px solid #059669', borderRight: '1px solid #BBF7D0', borderTop: '1px solid #BBF7D0', borderBottom: '1px solid #BBF7D0', padding: '9px 12px', fontSize: '10.2px', lineHeight: '1.48', textAlign: 'justify', color: '#064E3B' }}>
+          <div style={{ backgroundColor: '#F0FDF4', borderLeft: '3.5px solid #059669', borderRight: '1px solid #BBF7D0', borderTop: '1px solid #BBF7D0', borderBottom: '1px solid #BBF7D0', padding: '7px 11px', fontSize: '9.9px', lineHeight: '1.44', textAlign: 'justify', color: '#064E3B' }}>
             <p style={{ margin: 0 }}>
-              <strong>Conclusão Técnica:</strong> Com base nas prescrições médicas que amparam este parecer, nos cálculos dosimétricos de fitomassa e na biologia da espécie, conclui-se que o dimensionamento anual de <strong>{targetPlants} espécimes de <em>Cannabis sativa L.</em></strong> (em ciclos de aproximadamente <strong>{plantsPerCycle} plantas em floração por colheita</strong>), juntamente com a aquisição de <strong>{seedsNeeded} sementes feminizadas</strong>, é <strong>agronomicamente justificado, estritamente proporcional e indispensável</strong> para assegurar a autossuficiência e continuidade do tratamento médico do(a) paciente <strong>{sanitizedUserName}</strong> por 12 meses, sem excedentes para finalidade diversa.
+              <strong>Conclusão Técnica:</strong> {narrative.section8Conclusion}
             </p>
           </div>
         </div>
@@ -3252,12 +3296,12 @@ export const generateAgronomicReportPDF = async (userName: string, agronomicData
   const renderAgroHeader = (isContinuation: boolean) => {
     if (isContinuation) {
       return (
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1.5px solid #065F46', paddingBottom: '7px', marginBottom: '12px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1.5px solid #065F46', paddingBottom: '5px', marginBottom: '8px' }}>
           <div>
-            <span style={{ fontSize: '13px', fontWeight: '900', color: '#065F46' }}>MECURA</span>
-            <span style={{ fontSize: '9.5px', color: '#64748B', marginLeft: '8px' }}>PARECER AGRONÔMICO PERICIAL — DIMENSIONAMENTO & MANEJO GACP</span>
+            <span style={{ fontSize: '12.5px', fontWeight: '900', color: '#065F46' }}>MECURA</span>
+            <span style={{ fontSize: '9px', color: '#64748B', marginLeft: '8px' }}>PARECER AGRONÔMICO PERICIAL — DIMENSIONAMENTO & MANEJO GACP</span>
           </div>
-          <div style={{ fontSize: '9.5px', color: '#334155' }}>
+          <div style={{ fontSize: '9px', color: '#334155' }}>
             Paciente: <strong>{sanitizedUserName}</strong> • CPF: <strong>{patientCpf}</strong>
           </div>
         </div>
@@ -3265,36 +3309,36 @@ export const generateAgronomicReportPDF = async (userName: string, agronomicData
     }
 
     return (
-      <div style={{ marginBottom: '12px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2.5px solid #065F46', paddingBottom: '10px', marginBottom: '12px' }}>
+      <div style={{ marginBottom: '8px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2.5px solid #065F46', paddingBottom: '8px', marginBottom: '8px' }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ fontSize: '22px', fontWeight: '900', color: '#065F46', letterSpacing: '-0.5px' }}>MECURA</span>
-              <span style={{ fontSize: '9.5px', fontWeight: '800', backgroundColor: '#ECFDF5', color: '#065F46', padding: '2px 8px', borderRadius: '4px', border: '1px solid #A7F3D0', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+              <span style={{ fontSize: '21px', fontWeight: '900', color: '#065F46', letterSpacing: '-0.5px' }}>MECURA</span>
+              <span style={{ fontSize: '9px', fontWeight: '800', backgroundColor: '#ECFDF5', color: '#065F46', padding: '2px 7px', borderRadius: '4px', border: '1px solid #A7F3D0', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                 LAUDO TÉCNICO PERICIAL
               </span>
             </div>
-            <p style={{ margin: '2px 0 0 0', fontSize: '9.5px', color: '#475569', fontWeight: '600' }}>
+            <p style={{ margin: '2px 0 0 0', fontSize: '9px', color: '#475569', fontWeight: '600' }}>
               Centro Integrado de Medicina Canabinoide & Assessoria Pericial em Fitotecnia
             </p>
-            <p style={{ margin: '1px 0 0 0', fontSize: '8.5px', color: '#059669', fontWeight: '600' }}>
+            <p style={{ margin: '1px 0 0 0', fontSize: '8.2px', color: '#059669', fontWeight: '600' }}>
               Boas Práticas de Agricultura e Coleta (GACP / OMS) • Salvo-Conduto para Autocultivo
             </p>
           </div>
           <div style={{ textAlign: 'right' }}>
-            <span style={{ display: 'inline-block', fontSize: '9px', fontWeight: '800', color: '#065F46', backgroundColor: '#F0FDF4', border: '1px solid #BBF7D0', padding: '2px 8px', borderRadius: '4px', textTransform: 'uppercase' }}>
+            <span style={{ display: 'inline-block', fontSize: '8.5px', fontWeight: '800', color: '#065F46', backgroundColor: '#F0FDF4', border: '1px solid #BBF7D0', padding: '2px 7px', borderRadius: '4px', textTransform: 'uppercase' }}>
               HABEAS CORPUS PREVENTIVO
             </span>
-            <p style={{ margin: '2px 0 0 0', fontSize: '9.5px', fontWeight: '700', color: '#0F172A' }}>AUTOCULTIVO MEDICINAL</p>
-            <p style={{ margin: '1px 0 0 0', fontSize: '9px', color: '#64748B' }}>Data de Emissão: <strong>{emissionDate}</strong></p>
+            <p style={{ margin: '2px 0 0 0', fontSize: '9px', fontWeight: '700', color: '#0F172A' }}>AUTOCULTIVO MEDICINAL</p>
+            <p style={{ margin: '1px 0 0 0', fontSize: '8.5px', color: '#64748B' }}>Data de Emissão: <strong>{emissionDate}</strong></p>
           </div>
         </div>
 
-        <div style={{ textAlign: 'center', backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '8px', padding: '8px 12px' }}>
-          <h1 style={{ margin: 0, fontSize: '13px', fontWeight: '900', color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+        <div style={{ textAlign: 'center', backgroundColor: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '6px', padding: '6px 10px' }}>
+          <h1 style={{ margin: 0, fontSize: '12.5px', fontWeight: '900', color: '#065F46', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
             Auto cultivo para finalidade medicinal — Parecer Técnico Agronômico
           </h1>
-          <p style={{ margin: '2px 0 0 0', fontSize: '10px', fontWeight: '600', color: '#334155' }}>
+          <p style={{ margin: '1px 0 0 0', fontSize: '9.5px', fontWeight: '600', color: '#334155' }}>
             Indicações técnicas e dimensionamento pericial de <em>Cannabis sativa L.</em> com finalidade medicinal
           </p>
         </div>
@@ -3303,18 +3347,18 @@ export const generateAgronomicReportPDF = async (userName: string, agronomicData
   };
 
   const renderAgroSignature = () => (
-    <div style={{ display: 'grid', gridTemplateColumns: '1.1fr 0.9fr', gap: '20px', marginTop: '14px', paddingTop: '8px' }}>
-      <div style={{ textAlign: 'center', borderTop: '1.5px solid #94A3B8', paddingTop: '7px' }}>
-        <p style={{ margin: 0, fontSize: '11px', fontWeight: '900', color: '#0F172A' }}>Eng. Agr. {agronomistName}</p>
-        <p style={{ margin: '1px 0 0 0', fontSize: '10px', fontWeight: '800', color: '#065F46' }}>{agronomistCrea}</p>
-        <p style={{ margin: '1px 0 0 0', fontSize: '8.5px', color: '#475569' }}>Perito em Fitotecnia, Fitoquímica Canabinoide & GACP</p>
-        <p style={{ margin: '1px 0 0 0', fontSize: '8px', color: '#64748B' }}>ART de Perícia Agronômica vinculada ao CREA-BA</p>
+    <div style={{ display: 'grid', gridTemplateColumns: '1.1fr 0.9fr', gap: '20px', marginTop: '12px', paddingTop: '6px' }}>
+      <div style={{ textAlign: 'center', borderTop: '1.5px solid #94A3B8', paddingTop: '6px' }}>
+        <p style={{ margin: 0, fontSize: '10.5px', fontWeight: '900', color: '#0F172A' }}>Eng. Agr. {agronomistName}</p>
+        <p style={{ margin: '1px 0 0 0', fontSize: '9.5px', fontWeight: '800', color: '#065F46' }}>{agronomistCrea}</p>
+        <p style={{ margin: '1px 0 0 0', fontSize: '8.2px', color: '#475569' }}>Perito em Fitotecnia, Fitoquímica Canabinoide & GACP</p>
+        <p style={{ margin: '1px 0 0 0', fontSize: '7.8px', color: '#64748B' }}>ART de Perícia Agronômica vinculada ao CREA-BA</p>
       </div>
-      <div style={{ textAlign: 'center', borderTop: '1.5px solid #94A3B8', paddingTop: '7px' }}>
-        <p style={{ margin: 0, fontSize: '10.5px', fontWeight: '800', color: '#0F172A' }}>MECURA SAÚDE & BEM-ESTAR</p>
-        <p style={{ margin: '1px 0 0 0', fontSize: '9px', color: '#475569' }}>Núcleo de Apoio Jurídico & Pericial à Ação de Habeas Corpus</p>
-        <p style={{ margin: '1px 0 0 0', fontSize: '8px', color: '#059669', fontWeight: '700' }}>Certificação Digital ICP-Brasil / Hash Autenticidade</p>
-        <p style={{ margin: '1px 0 0 0', fontSize: '7.5px', color: '#94A3B8', fontFamily: 'monospace' }}>MEC-AGRO-HC-{new Date().getFullYear()}-{patientCpf.replace(/\D/g, '').slice(0, 6)}</p>
+      <div style={{ textAlign: 'center', borderTop: '1.5px solid #94A3B8', paddingTop: '6px' }}>
+        <p style={{ margin: 0, fontSize: '10px', fontWeight: '800', color: '#0F172A' }}>MECURA SAÚDE & BEM-ESTAR</p>
+        <p style={{ margin: '1px 0 0 0', fontSize: '8.5px', color: '#475569' }}>Núcleo de Apoio Jurídico & Pericial à Ação de Habeas Corpus</p>
+        <p style={{ margin: '1px 0 0 0', fontSize: '7.8px', color: '#059669', fontWeight: '700' }}>Certificação Digital ICP-Brasil / Hash Autenticidade</p>
+        <p style={{ margin: '1px 0 0 0', fontSize: '7.5px', color: '#94A3B8', fontFamily: 'monospace' }}>{narrative.protocolCode}</p>
       </div>
     </div>
   );
@@ -3330,10 +3374,10 @@ export const generateAgronomicReportPDF = async (userName: string, agronomicData
       );
       await new Promise(resolve => setTimeout(resolve, 600));
     } else {
-      // Real DOM measurement pass so pages pack tightly without clipping or footer overlap
-      const GAP = 10;
+      // Real DOM measurement pass so pages pack tightly without blank gaps or footer overlap
+      const GAP = 7;
       const MeasurePass = () => (
-        <div style={{ width: '794px', padding: '28px 40px', boxSizing: 'border-box', backgroundColor: '#FFFFFF', fontFamily: 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', fontSize: '11px', lineHeight: '1.5' }}>
+        <div style={{ width: '794px', padding: '22px 34px', boxSizing: 'border-box', backgroundColor: '#FFFFFF', fontFamily: 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', fontSize: '10.5px', lineHeight: '1.44' }}>
           <div id="agro-measure-h-first">{renderAgroHeader(false)}</div>
           <div id="agro-measure-h-cont">{renderAgroHeader(true)}</div>
           <div id="agro-measure-sig">{renderAgroSignature()}</div>
@@ -3348,15 +3392,15 @@ export const generateAgronomicReportPDF = async (userName: string, agronomicData
       root.render(<MeasurePass />);
       await new Promise(resolve => setTimeout(resolve, 250));
 
-      // Account for header marginBottom (12px) and signature marginTop (14px) plus safety buffer
-      const hFirst = (container.querySelector<HTMLElement>('#agro-measure-h-first')?.offsetHeight || 135) + 16;
-      const hCont = (container.querySelector<HTMLElement>('#agro-measure-h-cont')?.offsetHeight || 42) + 16;
-      const sigH = (container.querySelector<HTMLElement>('#agro-measure-sig')?.offsetHeight || 82) + 22;
+      // Header divs already include marginBottom; add small 8px safety buffer only
+      const hFirst = (container.querySelector<HTMLElement>('#agro-measure-h-first')?.offsetHeight || 118) + 8;
+      const hCont = (container.querySelector<HTMLElement>('#agro-measure-h-cont')?.offsetHeight || 34) + 8;
+      const sigH = (container.querySelector<HTMLElement>('#agro-measure-sig')?.offsetHeight || 74) + 14;
       const blockEls = Array.from(container.querySelectorAll<HTMLElement>('[data-agro-idx]'));
-      const blockHeights = blockEls.map(el => el.offsetHeight + 2);
+      const blockHeights = blockEls.map(el => el.offsetHeight + 1);
 
-      // Page is 1120px tall; 56px top/bottom padding + 58px reserved for footer and breathing room = 1006px usable
-      const USABLE_PAGE_H = 1120 - 56 - 58;
+      // Page is 1120px tall; 38px top/bottom padding (22+16) + 32px footer & buffer = 1050px usable
+      const USABLE_PAGE_H = 1120 - 38 - 32;
 
       const pages: AgroBlock[][] = [];
       let cursor = 0;
@@ -3368,7 +3412,7 @@ export const generateAgronomicReportPDF = async (userName: string, agronomicData
         let usedH = 0;
 
         while (cursor < agroBlocks.length) {
-          const h = blockHeights[cursor] || 70;
+          const h = blockHeights[cursor] || 60;
           const g = pageBlocks.length > 0 ? GAP : 0;
           const isLast = cursor === agroBlocks.length - 1;
           const extraSig = isLast ? sigH : 0;
@@ -3391,7 +3435,7 @@ export const generateAgronomicReportPDF = async (userName: string, agronomicData
       }
 
       const PdfComponent = () => (
-        <div style={{ width: '794px', backgroundColor: '#FFFFFF', color: '#1E293B', fontFamily: 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', fontSize: '11px', lineHeight: '1.5' }}>
+        <div style={{ width: '794px', backgroundColor: '#FFFFFF', color: '#1E293B', fontFamily: 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', fontSize: '10.5px', lineHeight: '1.44' }}>
           {pages.map((pageBlocks, pIdx) => {
             const isLastPage = pIdx === pages.length - 1;
             return (
@@ -3404,7 +3448,7 @@ export const generateAgronomicReportPDF = async (userName: string, agronomicData
                   minHeight: '1120px',
                   maxHeight: '1120px',
                   overflow: 'hidden',
-                  padding: '28px 40px 22px 40px',
+                  padding: '22px 34px 16px 34px',
                   boxSizing: 'border-box',
                   position: 'relative',
                   display: 'flex',
@@ -3413,7 +3457,7 @@ export const generateAgronomicReportPDF = async (userName: string, agronomicData
                   backgroundColor: '#FFFFFF'
                 }}
               >
-                <div style={{ flex: 1, overflow: 'hidden', paddingBottom: '10px' }}>
+                <div style={{ flex: 1, overflow: 'hidden', paddingBottom: '6px' }}>
                   {renderAgroHeader(pIdx > 0)}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: `${GAP}px` }}>
                     {pageBlocks.map((b, bIdx) => (
@@ -3423,7 +3467,7 @@ export const generateAgronomicReportPDF = async (userName: string, agronomicData
                   {isLastPage && renderAgroSignature()}
                 </div>
 
-                <div style={{ flexShrink: 0, marginTop: '8px', borderTop: '1px solid #E2E8F0', paddingTop: '6px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '8.5px', color: '#64748B', backgroundColor: '#FFFFFF' }}>
+                <div style={{ flexShrink: 0, marginTop: '6px', borderTop: '1px solid #E2E8F0', paddingTop: '5px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '8.5px', color: '#64748B', backgroundColor: '#FFFFFF' }}>
                   <span>Mecura • Assessoria Pericial em Fitotecnia & Autocultivo Medicinal</span>
                   <span style={{ fontWeight: '700', color: '#0F172A' }}>Parecer Técnico — Página {pIdx + 1} de {pages.length}</span>
                   <span>Documento para Instrução de Habeas Corpus Preventivo</span>
