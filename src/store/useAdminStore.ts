@@ -36,9 +36,24 @@ export interface CouponUsageLog {
   commissionPercentage?: number;
   commissionValue?: number;
   commissionPaid?: boolean;
+  commissionPaidAt?: string;
   viaLink?: boolean;
   paymentId?: string;
   usedAt?: string;
+}
+
+export interface CouponCommissionEntryInput {
+  logIndex?: number;
+  userId?: string;
+  userEmail?: string;
+  userName?: string;
+  userPhone?: string;
+  planName?: string;
+  price: number;
+  usedAt?: string;
+  viaLink?: boolean;
+  commissionPercentage: number;
+  commissionValue: number;
 }
 
 export interface Coupon {
@@ -130,6 +145,11 @@ interface AdminState {
   deleteCoupon: (id: string) => Promise<void>;
   incrementCouponLinkClick: (code: string) => Promise<void>;
   toggleCouponCommissionPaid: (couponId: string, logIndex: number) => Promise<void>;
+  setCouponCommissionPaid: (couponId: string, entry: CouponCommissionEntryInput, paid: boolean) => Promise<void>;
+  setMultipleCouponCommissionsPaid: (
+    groups: Array<{ couponId: string; entries: CouponCommissionEntryInput[] }>,
+    paid: boolean
+  ) => Promise<void>;
   useCoupon: (
     id: string, 
     userId: string, 
@@ -255,9 +275,16 @@ export const useAdminStore = create<AdminState>()(
         const target = currentCoupons.find(c => c.id === couponId);
         if (!target || !Array.isArray(target.usageLogs) || !target.usageLogs[logIndex]) return;
 
-        const updatedLogs = target.usageLogs.map((log, idx) =>
-          idx === logIndex ? { ...log, commissionPaid: !log.commissionPaid } : log
-        );
+        const nowIso = new Date().toISOString();
+        const updatedLogs = target.usageLogs.map((log, idx) => {
+          if (idx !== logIndex) return log;
+          const nextPaid = !log.commissionPaid;
+          return {
+            ...log,
+            commissionPaid: nextPaid,
+            ...(nextPaid ? { commissionPaidAt: nowIso } : { commissionPaidAt: '' })
+          };
+        });
 
         set((state) => ({
           coupons: state.coupons.map(c =>
@@ -272,6 +299,98 @@ export const useAdminStore = create<AdminState>()(
         } catch (e) {
           console.warn("Erro ao atualizar status de comissão:", e);
         }
+      },
+      setCouponCommissionPaid: async (couponId, entry, paid) => {
+        await useAdminStore.getState().setMultipleCouponCommissionsPaid(
+          [{ couponId, entries: [entry] }],
+          paid
+        );
+      },
+      setMultipleCouponCommissionsPaid: async (groups, paid) => {
+        const nowIso = new Date().toISOString();
+        const currentCoupons = useAdminStore.getState().coupons;
+        const updatedCouponMap = new Map<string, CouponUsageLog[]>();
+
+        for (const group of groups) {
+          const target = currentCoupons.find(c => c.id === group.couponId);
+          if (!target) continue;
+
+          const baseLogs: CouponUsageLog[] = Array.isArray(target.usageLogs)
+            ? target.usageLogs.map(l => ({ ...l }))
+            : [];
+
+          for (const entry of group.entries) {
+            const pct = Number(entry.commissionPercentage ?? target.commissionPercentage ?? 0);
+            const val = Number(
+              entry.commissionValue !== undefined
+                ? entry.commissionValue
+                : Number(((Number(entry.price || 0) * pct) / 100).toFixed(2))
+            );
+
+            if (entry.logIndex !== undefined && baseLogs[entry.logIndex]) {
+              baseLogs[entry.logIndex] = {
+                ...baseLogs[entry.logIndex],
+                commissionPercentage: pct,
+                commissionValue: val,
+                commissionPaid: paid,
+                commissionPaidAt: paid ? nowIso : ''
+              };
+            } else {
+              // Promote legacy usedBy / payment record into usageLogs so payout status persists reliably
+              const cleanEmail = (entry.userEmail || '').trim().toLowerCase();
+              const existingIdx = baseLogs.findIndex(l =>
+                (entry.userId && l.userId && l.userId === entry.userId) ||
+                (cleanEmail && cleanEmail !== 'sem e-mail' && (l.userEmail || '').trim().toLowerCase() === cleanEmail)
+              );
+
+              if (existingIdx >= 0) {
+                baseLogs[existingIdx] = {
+                  ...baseLogs[existingIdx],
+                  commissionPercentage: pct,
+                  commissionValue: val,
+                  commissionPaid: paid,
+                  commissionPaidAt: paid ? nowIso : ''
+                };
+              } else {
+                const promoted: CouponUsageLog = {
+                  ...(entry.userId ? { userId: entry.userId } : {}),
+                  ...(entry.userEmail && entry.userEmail !== 'Sem e-mail' ? { userEmail: entry.userEmail } : {}),
+                  ...(entry.userName ? { userName: entry.userName } : {}),
+                  ...(entry.userPhone && entry.userPhone !== 'N/A' ? { userPhone: entry.userPhone } : {}),
+                  planName: entry.planName || 'Essencial',
+                  price: Number(entry.price || 0),
+                  commissionPercentage: pct,
+                  commissionValue: val,
+                  commissionPaid: paid,
+                  commissionPaidAt: paid ? nowIso : '',
+                  viaLink: Boolean(entry.viaLink),
+                  usedAt: entry.usedAt || nowIso
+                };
+                baseLogs.push(promoted);
+              }
+            }
+          }
+
+          updatedCouponMap.set(target.id, baseLogs);
+        }
+
+        if (updatedCouponMap.size === 0) return;
+
+        set((state) => ({
+          coupons: state.coupons.map(c =>
+            updatedCouponMap.has(c.id) ? { ...c, usageLogs: updatedCouponMap.get(c.id)! } : c
+          )
+        }));
+
+        await Promise.all(
+          Array.from(updatedCouponMap.entries()).map(async ([cId, logs]) => {
+            try {
+              await setDoc(doc(db, 'coupons', cId), { usageLogs: logs }, { merge: true });
+            } catch (e) {
+              console.warn("Erro ao salvar status de comissão no Firestore:", e);
+            }
+          })
+        );
       },
       useCoupon: async (id, userId, userEmail, planDetails) => {
         const primaryIdent = (userEmail && userEmail.trim().includes('@')) ? userEmail.trim() : (userId || ('paciente_' + Date.now().toString(36)));
