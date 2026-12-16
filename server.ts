@@ -7,6 +7,7 @@ import dotenv from 'dotenv';
 import { initializeApp } from "firebase/app";
 import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs, query, where, addDoc } from "firebase/firestore/lite";
 import firebaseConfig from "./firebase-applet-config.json";
+import { registerSouCannabisRoutes } from "./src/server/soucannabisApi";
 
 dotenv.config();
 
@@ -403,7 +404,8 @@ function startServer() {
       const metaCommPct = Number(payment.metadata?.commission_percentage || 0);
       const metaViaLink = Boolean(payment.metadata?.via_link);
       const metaOrigPrice = Number(payment.metadata?.original_price || grossValue);
-      const metaCommVal = metaCommPct > 0 ? Number(((grossValue * metaCommPct) / 100).toFixed(2)) : 0;
+      const commissionBaseGross = resolvedPlan === 'complete' ? Math.min(grossValue, 249.90) : grossValue;
+      const metaCommVal = metaCommPct > 0 ? Number(((commissionBaseGross * metaCommPct) / 100).toFixed(2)) : 0;
 
       const paymentDoc: Record<string, any> = {
         mpId: String(payment.id),
@@ -569,7 +571,8 @@ function startServer() {
             const alreadyLogged = existingLogs.some((l: any) => l.paymentId && String(l.paymentId) === String(payment.id));
             if (!alreadyLogged) {
               const cPct = Number(couponData.commissionPercentage ?? metaCommPct ?? 0);
-              const cVal = cPct > 0 ? Number(((val * cPct) / 100).toFixed(2)) : 0;
+              const cBase = resolvedPlan === 'complete' ? Math.min(val, 249.90) : val;
+              const cVal = cPct > 0 ? Number(((cBase * cPct) / 100).toFixed(2)) : 0;
               const newUsageEntry = {
                 userId: targetPatientId,
                 userEmail: payerEmail || '',
@@ -2143,6 +2146,9 @@ Regras:
       res.status(200).send("OK"); // Retorna 200 para evitar loops do MP
     }
   });
+
+  // Sou Cannabis — API de Associados (OAuth server-side + cadastro, consulta e exclusão)
+  registerSouCannabisRoutes(app, db);
 
   // Only use Vite dev middleware when explicitly running `tsx server.ts` in development.
   // When running from compiled `dist/server.cjs` or `server.js` (e.g. on Hostinger), always serve static `dist/` or `prod_bundle/` and `public/` synchronously.

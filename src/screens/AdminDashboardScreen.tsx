@@ -29,7 +29,7 @@ import {
   Bot,
   User,
   X, Key, AlertTriangle, Search, Link2, Copy, Share2, DollarSign, QrCode
-, Edit3, Check, LogOut, RefreshCw, Scale, Building2, Lock, ShieldCheck, CreditCard, ChevronLeft, ChevronRight, Filter } from 'lucide-react';
+, Edit3, Check, LogOut, RefreshCw, Scale, Building2, Lock, ShieldCheck, CreditCard, ChevronLeft, ChevronRight, Filter, Leaf } from 'lucide-react';
 import QRCode from 'qrcode';
 import { fetchApi } from '../utils/apiClient';
 import { useAdminStore } from '../store/useAdminStore';
@@ -44,10 +44,19 @@ import { INSTITUTIONAL_INFO, LEGAL_OPINION_DATA, PRIVACY_POLICY_LGPD_DATA, TERMS
 import { triggerAdminBackgroundPush } from '../utils/notifications';
 import { AdminOrderBuilderView } from '../components/AdminOrderBuilderView';
 import { AdminCouponsAnalyticsView } from '../components/AdminCouponsAnalyticsView';
+import { SouCannabisAssociateManager } from '../components/SouCannabisAssociateManager';
+import { calculateAffiliateCommission } from '../utils/commissionCalculator';
 
 export const AdminDashboardScreen = () => {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'overview' | 'patients' | 'doctors' | 'chat_patient' | 'chat_doctor' | 'catalog' | 'agronomic' | 'coupons' | 'notifications' | 'agenda' | 'password_requests' | 'legal'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'patients' | 'doctors' | 'chat_patient' | 'chat_doctor' | 'catalog' | 'agronomic' | 'coupons' | 'soucannabis' | 'notifications' | 'agenda' | 'password_requests' | 'legal'>(() => {
+    if (typeof window !== 'undefined') {
+      const tab = new URLSearchParams(window.location.search).get('tab');
+      const allowed = ['overview', 'patients', 'doctors', 'chat_patient', 'chat_doctor', 'catalog', 'agronomic', 'coupons', 'soucannabis', 'notifications', 'agenda', 'password_requests', 'legal'];
+      if (tab && allowed.includes(tab)) return tab as any;
+    }
+    return 'overview';
+  });
   const [catalogSubView, setCatalogSubView] = useState<'order_builder' | 'catalog_products'>('order_builder');
   
 
@@ -581,6 +590,8 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
       viaLink: boolean;
       commissionPercentage: number;
       commissionValue: number;
+      commissionBaseAmount?: number;
+      isCappedToVipBase?: boolean;
       commissionPaid: boolean;
       logIndex?: number;
     }>();
@@ -623,12 +634,25 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
         const pPhone = log.userPhone || matchedPatient?.phone || matchedPayment?.patientPhone || 'N/A';
         const price = log.price !== undefined ? Number(log.price) : (matchedPayment?.value ? Number(matchedPayment.value) : (isPrem ? 249.90 : 49.90));
         const planName = log.planName || (isPrem ? 'Premium (VIP)' : 'Essencial');
+        const planKey = log.planKey || matchedPayment?.plan || matchedPatient?.plan || '';
         const usedAt = log.usedAt || matchedPayment?.date || matchedPatient?.createdAt || coupon.lastUsedAt || '';
         const viaLink = Boolean(log.viaLink ?? matchedPayment?.viaReferralLink ?? matchedPatient?.viaReferralLink);
         const commPct = Number(log.commissionPercentage ?? defaultCommPct);
-        const commVal = log.commissionValue !== undefined && Number(log.commissionValue) > 0 && commPct === Number(log.commissionPercentage)
-          ? Number(log.commissionValue)
-          : Number(((price * defaultCommPct) / 100).toFixed(2));
+        const effectiveCommPct = defaultCommPct || commPct;
+        const calc = calculateAffiliateCommission({
+          paidPrice: price,
+          commissionPercentage: effectiveCommPct,
+          planKey,
+          planName
+        });
+        const hasStoredComm =
+          log.commissionValue !== undefined &&
+          Number(log.commissionValue) > 0 &&
+          commPct === Number(log.commissionPercentage) &&
+          effectiveCommPct === commPct;
+        const commVal = calc.isCappedToVipBase
+          ? calc.commissionValue
+          : (hasStoredComm ? Number(log.commissionValue) : calc.commissionValue);
         const commissionPaid = Boolean(log.commissionPaid);
 
         const key = (log.paymentId ? `pay_${log.paymentId}` : null) || matchedPatient?.id || (pEmail !== 'Sem e-mail' ? pEmail : (log.userId || `log_${idx}`));
@@ -641,8 +665,10 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
           price,
           usedAt,
           viaLink,
-          commissionPercentage: defaultCommPct || commPct,
+          commissionPercentage: effectiveCommPct,
           commissionValue: commVal,
+          commissionBaseAmount: calc.baseAmount,
+          isCappedToVipBase: calc.isCappedToVipBase,
           commissionPaid,
           logIndex: idx
         });
@@ -686,10 +712,16 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
           const pEmail = matchedPatient?.email || matchedPayment?.patientEmail || matchedPayment?.payerEmail || (cleanIdent.includes('@') ? ident : 'Sem e-mail');
           const pPhone = matchedPatient?.phone || matchedPayment?.patientPhone || 'N/A';
           const price = matchedPayment?.value !== undefined ? Number(matchedPayment.value) : (isPrem ? 249.90 : 49.90);
-          const planName = isPrem ? 'Premium (VIP)' : 'Essencial';
+          const planName = matchedPayment?.type || (isPrem ? 'Premium (VIP)' : 'Essencial');
+          const planKey = matchedPayment?.plan || matchedPatient?.plan || '';
           const usedAt = matchedPayment?.date || matchedPatient?.createdAt || coupon.lastUsedAt || '';
           const viaLink = Boolean(matchedPayment?.viaReferralLink ?? matchedPatient?.viaReferralLink);
-          const commVal = Number(((price * defaultCommPct) / 100).toFixed(2));
+          const calc = calculateAffiliateCommission({
+            paidPrice: price,
+            commissionPercentage: defaultCommPct,
+            planKey,
+            planName
+          });
 
           const key = matchedPatient ? matchedPatient.id : (cleanIdent.includes('@') ? cleanIdent : ident);
           map.set(key, {
@@ -702,7 +734,9 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
             usedAt,
             viaLink,
             commissionPercentage: defaultCommPct,
-            commissionValue: commVal,
+            commissionValue: calc.commissionValue,
+            commissionBaseAmount: calc.baseAmount,
+            isCappedToVipBase: calc.isCappedToVipBase,
             commissionPaid: false
           });
         }
@@ -721,18 +755,26 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
         );
         if (!alreadyExists) {
           const price = Number(pay.value || 49.90);
-          const commVal = Number(((price * defaultCommPct) / 100).toFixed(2));
+          const planName = pay.type || (pay.isPremium ? 'Premium (VIP)' : 'Essencial');
+          const calc = calculateAffiliateCommission({
+            paidPrice: price,
+            commissionPercentage: defaultCommPct,
+            planKey: pay.plan || '',
+            planName
+          });
           map.set(payKey, {
             patientId: pay.patientId || payKey,
             name: pay.patientName || pay.payerName || 'Paciente',
             email: pay.patientEmail || pay.payerEmail || 'Sem e-mail',
             phone: pay.patientPhone || 'N/A',
-            planName: pay.type || (pay.isPremium ? 'Premium (VIP)' : 'Essencial'),
+            planName,
             price,
             usedAt: pay.date || '',
             viaLink: Boolean(pay.viaReferralLink),
             commissionPercentage: defaultCommPct,
-            commissionValue: commVal,
+            commissionValue: calc.commissionValue,
+            commissionBaseAmount: calc.baseAmount,
+            isCappedToVipBase: calc.isCappedToVipBase,
             commissionPaid: false
           });
         }
@@ -1470,6 +1512,7 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
           { id: 'catalog', label: 'Assistente IA', icon: Pill },
           { id: 'agronomic', label: 'Laudo Agronômico', icon: FileText },
           { id: 'coupons', label: 'Cupons', icon: Ticket },
+          { id: 'soucannabis', label: 'Sou Cannabis', icon: Leaf },
           { id: 'notifications', label: 'Notificações', icon: Bell },
           { id: 'password_requests', label: 'Trocas de Senha', icon: Key },
           { id: 'legal', label: 'Jurídico & LGPD', icon: Scale }
@@ -2779,6 +2822,14 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
             setMultipleCouponCommissionsPaid={setMultipleCouponCommissionsPaid}
             couponLinkDestMap={couponLinkDestMap}
             setCouponLinkDestMap={setCouponLinkDestMap}
+            showToast={showToast}
+          />
+        )}
+
+        {activeTab === 'soucannabis' && (
+          <SouCannabisAssociateManager
+            variant="admin"
+            patients={patients}
             showToast={showToast}
           />
         )}

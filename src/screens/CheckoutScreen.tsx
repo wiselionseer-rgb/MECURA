@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { Button } from '../components/ui/Button';
 import { useStore } from '../store/useStore';
 import { useAdminStore, Coupon } from '../store/useAdminStore';
+import { calculateAffiliateCommission } from '../utils/commissionCalculator';
 import { fetchApi } from '../utils/apiClient';
 import { 
   ChevronLeft, 
@@ -394,7 +395,11 @@ export function CheckoutScreen() {
     const offerBaseVal = getOfferBasePrice(finalPlan);
     const paidAmount = finalPrice !== undefined ? finalPrice : offerBaseVal;
     const commPct = Number(couponToConsume?.commissionPercentage || 0);
-    const commVal = commPct > 0 ? Number(((paidAmount * commPct) / 100).toFixed(2)) : 0;
+    const { commissionValue: commVal } = calculateAffiliateCommission({
+      paidPrice: paidAmount,
+      commissionPercentage: commPct,
+      planKey: finalPlan
+    });
     const resolvedPaymentId = String(mpIdCustom || pixData?.id || ('mp_' + finalPlan + '_' + Date.now()));
 
     setPagamentoPremium(isPrem);

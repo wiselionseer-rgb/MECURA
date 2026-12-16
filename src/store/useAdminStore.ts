@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { mergeProductCatalogs, syncCatalogToFirestore, subscribeToFirestoreCatalog, markProductAsDeleted, unmarkProductAsDeleted, markCategoryAsDeleted, unmarkCategoryAsDeleted, restoreAllDeletedCategories, buildCustomBrandCategory, getBestCategoryIdForProduct, compactCategoriesForStorage } from '../utils/productCatalog';
 import { db } from '../firebase';
+import { calculateAffiliateCommission } from '../utils/commissionCalculator';
 import { 
   collection, 
   doc, 
@@ -321,10 +322,15 @@ export const useAdminStore = create<AdminState>()(
 
           for (const entry of group.entries) {
             const pct = Number(entry.commissionPercentage ?? target.commissionPercentage ?? 0);
+            const fallbackCalc = calculateAffiliateCommission({
+              paidPrice: Number(entry.price || 0),
+              commissionPercentage: pct,
+              planName: entry.planName
+            });
             const val = Number(
               entry.commissionValue !== undefined
-                ? entry.commissionValue
-                : Number(((Number(entry.price || 0) * pct) / 100).toFixed(2))
+                ? (fallbackCalc.isCappedToVipBase ? fallbackCalc.commissionValue : entry.commissionValue)
+                : fallbackCalc.commissionValue
             );
 
             if (entry.logIndex !== undefined && baseLogs[entry.logIndex]) {
@@ -409,7 +415,12 @@ export const useAdminStore = create<AdminState>()(
 
         const paidPrice = planDetails?.price !== undefined ? Number(planDetails.price) : (planDetails?.isPremium ? 249.90 : 49.90);
         const commPct = Number(target?.commissionPercentage || 0);
-        const commVal = commPct > 0 ? Number(((paidPrice * commPct) / 100).toFixed(2)) : 0;
+        const { commissionValue: commVal } = calculateAffiliateCommission({
+          paidPrice,
+          commissionPercentage: commPct,
+          planKey: planDetails?.planKey,
+          planName: planDetails?.planName
+        });
         const viaLinkFlag = planDetails?.viaLink !== undefined
           ? Boolean(planDetails.viaLink)
           : (typeof window !== 'undefined' && (

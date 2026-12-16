@@ -50,6 +50,8 @@ export interface ResolvedCouponSale {
   viaLink: boolean;
   commissionPercentage: number;
   commissionValue: number;
+  commissionBaseAmount?: number;
+  isCappedToVipBase?: boolean;
   commissionPaid: boolean;
   logIndex?: number;
 }
@@ -1616,7 +1618,12 @@ export const AdminCouponsAnalyticsView: React.FC<AdminCouponsAnalyticsViewProps>
                                   {formatBRL(sale.price)}
                                 </td>
                                 <td className="py-2.5 pr-3 text-right font-mono tabular-nums font-semibold text-amber-300 whitespace-nowrap">
-                                  {formatBRL(sale.commissionValue)} ({sale.commissionPercentage}%)
+                                  <div>{formatBRL(sale.commissionValue)} ({sale.commissionPercentage}%)</div>
+                                  {sale.isCappedToVipBase && (
+                                    <div className="text-[10px] font-normal text-[#8A8A9E]">
+                                      base {formatBRL(sale.commissionBaseAmount ?? 249.9)}
+                                    </div>
+                                  )}
                                 </td>
                                 <td className="py-2.5 text-right whitespace-nowrap">
                                   {sale.commissionValue > 0 ? (
@@ -1804,10 +1811,17 @@ export const AdminCouponsAnalyticsView: React.FC<AdminCouponsAnalyticsViewProps>
                       </td>
                       <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
                         {sale.commissionValue > 0 ? (
-                          <span className="text-amber-300 font-semibold">
-                            {formatBRL(sale.commissionValue)}{' '}
-                            <span className="text-[#8A8A9E] font-normal">({sale.commissionPercentage}%)</span>
-                          </span>
+                          <div>
+                            <span className="text-amber-300 font-semibold">
+                              {formatBRL(sale.commissionValue)}{' '}
+                              <span className="text-[#8A8A9E] font-normal">({sale.commissionPercentage}%)</span>
+                            </span>
+                            {sale.isCappedToVipBase && (
+                              <div className="text-[10px] font-normal text-[#8A8A9E]">
+                                base {formatBRL(sale.commissionBaseAmount ?? 249.9)}
+                              </div>
+                            )}
+                          </div>
                         ) : (
                           <span className="text-[#6F6F85]">R$ 0,00</span>
                         )}
