@@ -282,18 +282,18 @@ export function AdvisorChatWidget() {
       } else if (lowerText.includes("procedência") || lowerText.includes("da onde vêm") || lowerText.includes("onde vem") || text === "Da onde vêm os medicamentos?") {
         botResponse.text = "Trabalhamos apenas com laboratórios certificados (GMP) dos EUA, Uruguai e Colômbia. Todo lote possui certificado de análise (COA) garantindo pureza, concentração e ausência de metais pesados.";
       } else if (lowerText.includes("cultivar") || lowerText.includes("produzir") || text === "Como cultivar e produzir em casa?") {
-        botResponse.text = "Possuímos cursos completos desde o iniciante ao avançado, fornecemos parceria com os maiores bancos de sementes internacionais (EUA e Europa), e auxiliamos no processo de Habeas Corpus para você cultivar de forma 100% legal.";
+        botResponse.text = "A plataforma não comercializa sementes nem garante decisões judiciais. Quando há indicação clínica na consulta médica, o paciente pode contratar separadamente laudos técnicos (como o Laudo Agronômico assinado por Engenheiro Agrônomo com ART) e buscar orientação jurídica independente.";
       } else if (lowerText.includes("como funciona")) {
-        botResponse.text = "A jornada na Mecura é simples:\n1) Agende sua consulta online\n2) Passe com o médico especialista\n3) Nós cuidamos da autorização da Anvisa\n4) Compre o produto direto no App e receba em casa!";
+        botResponse.text = "A jornada na Mecura é simples e sob medida:\n1) Selecione apenas os serviços individuais que precisa\n2) Passe em teleatendimento com o profissional habilitado\n3) Havendo indicação clínica, receba seus documentos digitais ICP-Brasil e orientações regulatórias!";
       } else if (lowerText.includes("pagamento") || text === "Problemas no pagamento") {
         botResponse.text = "Sinto muito que você esteja tendo problemas com o pagamento. Se o seu Pix não foi compensado ou se ocorreu algum erro na finalização, nossa equipe financeira pode verificar imediatamente para você. Deseja falar com nosso suporte?";
         botResponse.options = ["Falar com suporte humano", "Voltar ao início"];
       } else if (lowerText.includes("valor") || lowerText.includes("custo") || text === "Valores e Custos") {
-        botResponse.text = "A consulta (com direito a retorno) custa R$ 249,90 (ou R$ 49,90 no plano essencial). Já os valores dos produtos variam dependendo da prescrição, começando a partir de R$ 300,00 por frasco importado.";
+        botResponse.text = "Agora cada serviço é individual — você seleciona só o que precisa:\n• Consulta Inicial + Receita Nacional/Importada + Laudo Inicial + Orientação ANVISA: R$ 49,90\n• Consulta + Receita Nac./Importada + Laudo Inicial e Evolutivo + ANVISA + Retorno: R$ 100,00\n• Laudo Psicomotor: R$ 120,00 avulso (ou + R$ 80,00 junto à Consulta de R$ 100,00 = R$ 180,00)\n• Psicólogo + Laudo de Acompanhamento: R$ 150,00\n• Laudo Agronômico (CREA): R$ 170,00\n• Farmacêutico (Acompanhamento Exclusivo): R$ 165,00\n• Laudo Técnico Quantitativo/Complementar (Farmacêutico): R$ 350,00";
       } else if (lowerText.includes("legal") || lowerText.includes("brasil") || text === "É legalizado no Brasil?") {
-        botResponse.text = "Sim! É 100% legalizado. O tratamento segue a regulação RDC 660 da Anvisa, que autoriza a importação para uso pessoal e medicinal desde que o paciente tenha prescrição médica.";
+        botResponse.text = "O atendimento segue as normas da Telemedicina (CFM 2.314/2022), Telepsicologia (CFP 09/2024), CREA, CFF e as resoluções da ANVISA (RDC 327/2019 e RDC 660/2022), sempre condicionado à avaliação individual do profissional.";
       } else if (lowerText.includes("quem somos") || text === "Quem somos nós?") {
-        botResponse.text = "A Mecura é o maior ecossistema de saúde canábica do país. Unimos médicos, advogados e tecnologia para garantir que você tenha o melhor tratamento com segurança, legalidade e suporte humano.";
+        botResponse.text = "O Instituto Mecura é uma plataforma de saúde integrativa, telemedicina, psicologia clínica e suporte técnico multidisciplinar, conectando pacientes a profissionais habilitados com total transparência e proteção de dados (LGPD).";
       } else if (lowerText.includes("assessor") || lowerText.includes("humano") || lowerText.includes("suporte") || text === "Falar com suporte humano") {
         botResponse.text = "Perfeito! A nossa equipe de assessores acabou de ser notificada no sistema. Eles vão te contatar o mais breve possível.\n\nSe preferir, você também pode chamar a gente diretamente no WhatsApp!";
         botResponse.link = { url: "https://wa.me/5566996280883", text: "Abrir WhatsApp" };

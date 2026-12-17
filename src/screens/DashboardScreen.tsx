@@ -45,6 +45,7 @@ import {
 import { LegalInfoModal } from '../components/LegalInfoModal';
 import { SouCannabisAssociateManager } from '../components/SouCannabisAssociateManager';
 import { INSTITUTIONAL_INFO } from '../data/legalAndPrivacy';
+import { calculateServicesTotal, formatServicesSummary } from '../data/servicesCatalog';
 import { calculateAffiliateCommission } from '../utils/commissionCalculator';
 
 const containerVariants = {
@@ -366,8 +367,35 @@ export function DashboardScreen() {
 
         const isPremium = savedOffer === 'premium' || savedOffer === 'complete';
         const allowDualChat = savedOffer === 'complete';
-        const planPrice = savedOffer === 'complete' ? 387.00 : (savedOffer === 'premium' ? 249.90 : (savedOffer === 'psychologist' ? 150.00 : 49.90));
-        const planTitle = savedOffer === 'complete' ? 'Plano Completo 360° (Médico + Psicólogo)' : (savedOffer === 'premium' ? 'Consulta Premium VIP' : (savedOffer === 'psychologist' ? 'Consulta com Psicólogo + Laudo' : 'Consulta Básica'));
+        let savedServiceIds: string[] = [];
+        try {
+          const rawSaved = localStorage.getItem('mecura_selected_services');
+          if (rawSaved) {
+            const parsed = JSON.parse(rawSaved);
+            if (Array.isArray(parsed)) savedServiceIds = parsed.filter((x): x is string => typeof x === 'string');
+          }
+        } catch {}
+        const dynamicServicesPrice = savedServiceIds.length > 0 ? calculateServicesTotal(savedServiceIds) : 0;
+        const planPrice =
+          dynamicServicesPrice > 0
+            ? dynamicServicesPrice
+            : savedOffer === 'complete'
+              ? 387.00
+              : savedOffer === 'premium'
+                ? 249.90
+                : savedOffer === 'psychologist'
+                  ? 150.00
+                  : 49.90;
+        const planTitle =
+          savedServiceIds.length > 0
+            ? formatServicesSummary(savedServiceIds)
+            : savedOffer === 'complete'
+              ? 'Atendimento Multidisciplinar (Médico + Psicólogo)'
+              : savedOffer === 'premium'
+                ? 'Serviços Clínicos Mecura'
+                : savedOffer === 'psychologist'
+                  ? 'Psicólogo + Laudo de Acompanhamento'
+                  : 'Consulta Médica Inicial';
 
         const st = useStore.getState();
         const patientUid = auth.currentUser?.uid || st.patientId || localStorage.getItem('mecura_patientId') || localStorage.getItem('patient_id') || ('paciente_' + Date.now());
@@ -548,11 +576,11 @@ export function DashboardScreen() {
   const [activeSchedulers, setActiveSchedulers] = useState(Math.floor(Math.random() * (22 - 8 + 1)) + 8);
   const [timeLeft, setTimeLeft] = useState(900); // 15 minutes in seconds
   const [showReferralModal, setShowReferralModal] = useState(false);
-  const [promoModal, setPromoModal] = useState<'hc' | 'consultoria' | 'sementes' | null>(null);
+  const [promoModal, setPromoModal] = useState<'hc' | 'consultoria' | null>(null);
   const [showAllHighlightsModal, setShowAllHighlightsModal] = useState(false);
   const [openedFromHighlights, setOpenedFromHighlights] = useState(false);
   const [showLegalModal, setShowLegalModal] = useState(false);
-  const [legalModalTab, setLegalModalTab] = useState<'parecer' | 'privacidade' | 'termos' | 'empresa'>('parecer');
+  const [legalModalTab, setLegalModalTab] = useState<'conselhos' | 'parecer' | 'privacidade' | 'termos' | 'empresa'>('conselhos');
   const [showSouCannabisModal, setShowSouCannabisModal] = useState(() => {
     if (typeof window !== 'undefined') {
       return new URLSearchParams(window.location.search).get('soucannabis') === '1';
@@ -560,7 +588,7 @@ export function DashboardScreen() {
     return false;
   });
 
-  const openLegalModalWithTab = (tab: 'parecer' | 'privacidade' | 'termos' | 'empresa') => {
+  const openLegalModalWithTab = (tab: 'conselhos' | 'parecer' | 'privacidade' | 'termos' | 'empresa') => {
     setLegalModalTab(tab);
     setShowLegalModal(true);
   };
@@ -582,7 +610,7 @@ export function DashboardScreen() {
     navigate(path, { state: { fromHighlights: true } });
   };
 
-  const openPromoFromHighlights = (type: 'hc' | 'consultoria' | 'sementes') => {
+  const openPromoFromHighlights = (type: 'hc' | 'consultoria') => {
     setOpenedFromHighlights(true);
     setShowAllHighlightsModal(false);
     setPromoModal(type);
@@ -1260,13 +1288,13 @@ export function DashboardScreen() {
                 </p>
               </motion.div>
 
-              {/* Card 3: Sementes */}
+              {/* Card 3: Conselhos & Respaldo Ético (CFM, CFP, CREA & TCLE) */}
               <motion.div
                 variants={itemVariants}
                 whileHover={{ y: -6, scale: 1.02 }}
                 whileTap={{ scale: 0.97 }}
                 transition={{ type: "spring", stiffness: 400, damping: 22 }}
-                onClick={() => setPromoModal('sementes')}
+                onClick={() => openLegalModalWithTab('conselhos')}
                 className="flex-none w-[220px] flex flex-col bg-[#12121A] border border-[#A6FF00]/20 hover:border-[#A6FF00]/50 rounded-[28px] p-5 text-left group hover:bg-[#1A1A24] transition-all shadow-[0_4px_15px_rgba(0,0,0,0.4)] hover:shadow-[0_0_25px_rgba(166,255,0,0.15)] relative overflow-hidden snap-start cursor-pointer"
               >
                 <div className="absolute top-0 right-0 w-24 h-24 bg-[#A6FF00]/10 blur-[30px] rounded-full pointer-events-none group-hover:bg-[#A6FF00]/20 transition-all duration-700" />
@@ -1278,14 +1306,14 @@ export function DashboardScreen() {
                     transition={{ repeat: Infinity, duration: 3.4, ease: 'easeInOut', delay: 0.6 }}
                     className="w-12 h-12 rounded-2xl bg-[#1A1A24] border border-[#A6FF00]/20 flex items-center justify-center group-hover:scale-110 group-hover:border-[#A6FF00]/50 group-hover:shadow-[0_0_15px_rgba(166,255,0,0.3)] transition-all duration-300"
                   >
-                    <Leaf className="w-6 h-6 text-[#A6FF00]" strokeWidth={1.5} />
+                    <Scale className="w-6 h-6 text-[#A6FF00]" strokeWidth={1.5} />
                   </motion.div>
                   <ArrowUpRight className="w-4 h-4 text-[#A6FF00] opacity-0 group-hover:opacity-100 transition-all -translate-x-1 group-hover:translate-x-0" />
                 </div>
 
-                <h4 className="text-[15px] font-bold text-white mb-2 tracking-tight group-hover:text-[#A6FF00] transition-colors">Sementes da Europa</h4>
+                <h4 className="text-[15px] font-bold text-white mb-2 tracking-tight group-hover:text-[#A6FF00] transition-colors">Conselhos & TCLE</h4>
                 <p className="text-[12px] text-[#8A8A9E] leading-relaxed">
-                  Acesso exclusivo ao melhor banco de sementes europeu certificado.
+                  Registros oficiais CRM, CRP, CREA, OAB e seu Termo de Consentimento.
                 </p>
               </motion.div>
             </div>
@@ -1589,28 +1617,24 @@ export function DashboardScreen() {
             <div className="w-16 h-16 rounded-2xl bg-[#1A1A24] border border-[#A6FF00]/20 flex items-center justify-center mx-auto mb-4 relative z-10">
               {promoModal === 'hc' && <ShieldCheck className="w-8 h-8 text-[#A6FF00]" strokeWidth={1.5} />}
               {promoModal === 'consultoria' && <MessageCircle className="w-8 h-8 text-[#A6FF00]" strokeWidth={1.5} />}
-              {promoModal === 'sementes' && <Leaf className="w-8 h-8 text-[#A6FF00]" strokeWidth={1.5} />}
             </div>
             
             <h3 className="text-[20px] font-bold text-white mb-3">
-              {promoModal === 'hc' && 'Habeas Corpus de Cultivo'}
-              {promoModal === 'consultoria' && 'Consultoria Especializada'}
-              {promoModal === 'sementes' && 'Sementes da Europa'}
+              {promoModal === 'hc' && 'Orientação Documental & Jurídica'}
+              {promoModal === 'consultoria' && 'Acompanhamento Educativo'}
             </h3>
             
             <p className="text-[14px] text-[#8A8A9E] mb-6 leading-relaxed">
-              {promoModal === 'hc' && 'Tenha acesso a toda estruturação para seu HC, acompanhamento individual, acesso a médicos e advogados. Nossos advogados têm HCs concedidos em 24h, 30 dias, 90 dias e 6 meses (cada caso é um caso).'}
-              {promoModal === 'consultoria' && 'Aprenda a cultivar do ZERO! Da semente ao medicamento. Acompanhamento especializado e individualizado para você garantir sua própria medicina com qualidade.'}
-              {promoModal === 'sementes' && 'Tenha acesso às melhores genéticas do mundo para o seu cultivo terapêutico. Trabalhamos com os melhores bancos de sementes europeus certificados.'}
+              {promoModal === 'hc' && 'Informações sobre organização documental junto a profissionais habilitados (CRM, CRP e CREA). Eventual medida judicial depende de contratação advocatícia independente e decisão exclusiva do Poder Judiciário, sem promessa de resultado ou prazo (Provimento OAB nº 205/2021).'}
+              {promoModal === 'consultoria' && 'Suporte informativo e educativo para organização do seu prontuário, dúvidas administrativas sobre normas sanitárias da ANVISA e acompanhamento continuado em conformidade com a legislação vigente.'}
             </p>
 
             <div className="flex flex-col gap-3">
               <button
                 onClick={() => {
                   const msgs: Record<string, string> = {
-                    hc: 'Olá! Gostaria de saber mais sobre a estruturação para o Habeas Corpus de cultivo.',
-                    consultoria: 'Olá! Gostaria de saber mais sobre a consultoria de cultivo do zero.',
-                    sementes: 'Olá! Gostaria de saber mais sobre as Sementes da Europa para cultivo terapêutico.'
+                    hc: 'Olá! Gostaria de informações sobre organização documental e avaliação clínica na Mecura.',
+                    consultoria: 'Olá! Gostaria de tirar dúvidas sobre o acompanhamento educativo e administrativo na Mecura.'
                   };
                   window.open(`https://wa.me/5566996280883?text=${encodeURIComponent(msgs[promoModal || 'hc'])}`, '_blank');
                   handleClosePromoModal();
@@ -1622,16 +1646,12 @@ export function DashboardScreen() {
 
               <button
                 onClick={() => {
-                  if (promoModal === 'sementes') {
-                    window.open('https://super.sementesagrada.com/', '_blank');
-                  } else {
-                    window.open('https://instmecura.sementesagrada.com/', '_blank');
-                  }
                   handleClosePromoModal();
+                  openLegalModalWithTab('conselhos');
                 }}
                 className="w-full h-12 bg-[#1A1A24] border border-[#A6FF00]/30 hover:border-[#A6FF00] text-white rounded-[16px] font-bold text-[15px] flex items-center justify-center gap-2 transition-all cursor-pointer"
               >
-                Acessar Site
+                Ver Conselhos & TCLE
               </button>
 
               <button 
@@ -1773,24 +1793,27 @@ export function DashboardScreen() {
                 </div>
               </div>
 
-              {/* Item 5: Sementes */}
+              {/* Item 5: Conselhos & Respaldo Ético */}
               <div 
-                onClick={() => openPromoFromHighlights('sementes')}
+                onClick={() => {
+                  setShowAllHighlightsModal(false);
+                  openLegalModalWithTab('conselhos');
+                }}
                 className="p-3.5 rounded-[18px] bg-[#161622] hover:bg-[#1A1A28] border border-white/5 hover:border-[#A6FF00]/40 transition-all cursor-pointer group flex items-start gap-3 shadow-sm"
               >
                 <div className="w-9 h-9 rounded-xl bg-[#1A1A24] border border-white/10 group-hover:border-[#A6FF00]/30 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <Leaf className="w-4.5 h-4.5 text-[#A6FF00]" />
+                  <Scale className="w-4.5 h-4.5 text-[#A6FF00]" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between mb-0.5">
                     <span className="text-[9px] font-bold uppercase tracking-wider text-[#8A8A9E] bg-white/5 px-2 py-0.5 rounded-full border border-white/10">
-                      Genéticas Certificadas
+                      CFM · CFP · CREA · LGPD
                     </span>
                     <ArrowUpRight className="w-3.5 h-3.5 text-[#8A8A9E] group-hover:text-[#A6FF00] group-hover:translate-x-0.5 transition-all" />
                   </div>
-                  <h4 className="text-[13px] font-bold text-white group-hover:text-[#A6FF00] transition-colors truncate">Sementes da Europa</h4>
+                  <h4 className="text-[13px] font-bold text-white group-hover:text-[#A6FF00] transition-colors truncate">Conselhos & Termo TCLE</h4>
                   <p className="text-[11px] text-[#8A8A9E] mt-0.5 leading-snug line-clamp-2">
-                    Acesso exclusivo aos melhores bancos de sementes europeus para o cultivo medicinal.
+                    Verifique CRM, CRP, CREA, OAB e consulte seu Termo de Consentimento registrado.
                   </p>
                 </div>
               </div>

@@ -1,5 +1,5 @@
 import { db, auth } from '../firebase';
-import { collection, addDoc, setDoc, doc } from 'firebase/firestore';
+import { setDoc, doc } from 'firebase/firestore';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../components/ui/Button';
@@ -7,63 +7,139 @@ import { useStore } from '../store/useStore';
 import { useAdminStore, Coupon } from '../store/useAdminStore';
 import { calculateAffiliateCommission } from '../utils/commissionCalculator';
 import { fetchApi } from '../utils/apiClient';
-import { 
-  ChevronLeft, 
-  CreditCard, 
-  Ticket, 
-  Lock, 
-  Percent, 
-  CheckCircle2, 
-  ShieldCheck, 
-  Star,
-  Crown,
-  Sparkles,
-  Video,
-  Clock,
+import {
+  INDIVIDUAL_SERVICES,
+  SERVICE_CATEGORIES,
+  ServiceCategory,
+  ServiceId,
+  calculateServicesTotal,
+  getEffectiveServicePrice,
+  formatBRL,
+  formatServicesSummary,
+  getServicesByIds,
+  resolvePlanFromSelectedServices
+} from '../data/servicesCatalog';
+import {
+  ChevronLeft,
+  CreditCard,
+  Ticket,
+  Lock,
+  CheckCircle2,
+  ShieldCheck,
   ArrowRight,
-  Zap,
-  FileText,
   BadgeCheck,
   Check,
   X,
-  HelpCircle,
   RefreshCw,
-  Scale,
-  Gavel,
-  FileCheck,
   AlertTriangle,
   ExternalLink,
-  Brain
+  Brain,
+  Stethoscope,
+  Sprout,
+  FlaskConical,
+  ShoppingBag,
+  Trash2,
+  Info,
+  ChevronDown,
+  Plus,
+  Sparkles,
+  RotateCcw
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { LegalInfoModal } from '../components/LegalInfoModal';
-import { INSTITUTIONAL_INFO } from '../data/legalAndPrivacy';
+import { LegalInfoModal, LegalTabId } from '../components/LegalInfoModal';
+import { INSTITUTIONAL_INFO, TCLE_DATA } from '../data/legalAndPrivacy';
 
-// Custom Pix Icon to match the print
+// Custom Pix Icon
 const PixIcon = ({ className }: { className?: string }) => (
   <svg className={className} viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
     <path d="M6.864 3.738L2.53 8.072c-.707.707-.707 1.853 0 2.56l4.334 4.334c.707.707 1.853.707 2.56 0l4.334-4.334c.707-.707.707-1.853 0-2.56L9.424 3.738c-.707-.707-1.853-.707-2.56 0zm10.272 0l-4.334 4.334c-.707.707-.707 1.853 0 2.56l4.334 4.334c.707.707 1.853.707 2.56 0l4.334-4.334c.707-.707.707-1.853 0-2.56l-4.334-4.334c-.707-.707-1.853-.707-2.56 0zM12 14.56l-4.334 4.334c-.707.707-.707 1.853 0 2.56l4.334 4.334c.707.707 1.853.707 2.56 0l4.334-4.334c.707-.707.707-1.853 0-2.56L12 14.56z" />
   </svg>
 );
 
+const CATEGORY_ICON: Record<ServiceCategory, React.ReactNode> = {
+  medicina: <Stethoscope className="w-4 h-4" />,
+  psicologia: <Brain className="w-4 h-4" />,
+  agronomia: <Sprout className="w-4 h-4" />,
+  farmacia: <FlaskConical className="w-4 h-4" />
+};
+
+const CATEGORY_ACCENT: Record<
+  ServiceCategory,
+  { border: string; activeBg: string; badge: string; text: string; checkBg: string }
+> = {
+  medicina: {
+    border: 'border-mecura-neon/50',
+    activeBg: 'bg-gradient-to-br from-mecura-neon/12 via-[#12121A] to-[#0A0A0F]',
+    badge: 'bg-mecura-neon/15 text-mecura-neon border-mecura-neon/30',
+    text: 'text-mecura-neon',
+    checkBg: 'bg-mecura-neon border-mecura-neon text-black'
+  },
+  psicologia: {
+    border: 'border-purple-400/50',
+    activeBg: 'bg-gradient-to-br from-purple-500/15 via-[#12121A] to-[#0A0A0F]',
+    badge: 'bg-purple-500/15 text-purple-300 border-purple-400/30',
+    text: 'text-purple-300',
+    checkBg: 'bg-purple-400 border-purple-400 text-black'
+  },
+  agronomia: {
+    border: 'border-emerald-400/50',
+    activeBg: 'bg-gradient-to-br from-emerald-500/15 via-[#12121A] to-[#0A0A0F]',
+    badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30',
+    text: 'text-emerald-300',
+    checkBg: 'bg-emerald-400 border-emerald-400 text-black'
+  },
+  farmacia: {
+    border: 'border-cyan-400/50',
+    activeBg: 'bg-gradient-to-br from-cyan-500/15 via-[#12121A] to-[#0A0A0F]',
+    badge: 'bg-cyan-500/15 text-cyan-300 border-cyan-400/30',
+    text: 'text-cyan-300',
+    checkBg: 'bg-cyan-400 border-cyan-400 text-black'
+  }
+};
+
+const VALID_SERVICE_IDS = new Set<string>(INDIVIDUAL_SERVICES.map((s) => s.id));
+
+function readInitialSelectedServices(selectedOffer: string | null): ServiceId[] {
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = localStorage.getItem('mecura_selected_services');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          const valid = parsed.filter((id): id is ServiceId => typeof id === 'string' && VALID_SERVICE_IDS.has(id));
+          if (valid.length > 0) return valid;
+        }
+      }
+    } catch {
+      // ignore invalid storage
+    }
+  }
+  if (selectedOffer === 'psychologist') return ['psicologo_acompanhamento'];
+  return ['consulta_essencial'];
+}
+
 export function CheckoutScreen() {
   const navigate = useNavigate();
   const { userName, joinQueue, setPagamentoConsulta, setPagamentoPremium, selectedOffer, setSelectedOffer, incrementBonus } = useStore();
   const { coupons, useCoupon } = useAdminStore();
-  const [step, setStep] = useState<'discount' | 'evolution' | 'checkout'>('evolution');
-  const [evolutionTab, setEvolutionTab] = useState<'complete' | 'vip' | 'psychologist' | 'basic'>(() => {
-    if (selectedOffer === 'basic') return 'basic';
-    if (selectedOffer === 'premium') return 'vip';
-    if (selectedOffer === 'psychologist') return 'psychologist';
-    return 'complete';
-  });
+
+  const [step, setStep] = useState<'services' | 'checkout'>('services');
+  const [activeCategory, setActiveCategory] = useState<'all' | ServiceCategory>('all');
+  const [selectedServiceIds, setSelectedServiceIds] = useState<ServiceId[]>(() =>
+    readInitialSelectedServices(selectedOffer)
+  );
   const [paymentMethod, setPaymentMethod] = useState<'card' | 'pix' | null>('pix');
   const [isLoading, setIsLoading] = useState(false);
-  
-  const [pixData, setPixData] = useState<{ id: string, qr_code: string, qr_code_base64: string, plan?: 'basic' | 'premium' | 'psychologist' | 'complete' } | null>(null);
+
+  const [pixData, setPixData] = useState<{
+    id: string;
+    qr_code: string;
+    qr_code_base64: string;
+    plan?: 'basic' | 'premium' | 'psychologist' | 'complete';
+  } | null>(null);
   const [cardUrl, setCardUrl] = useState<string | null>(null);
-  const [paymentStatus, setPaymentStatus] = useState<string | null>(null);
   const [errorToast, setErrorToast] = useState<string | null>(null);
+  const [infoToast, setInfoToast] = useState<string | null>(null);
   const [copiedPix, setCopiedPix] = useState(false);
   const pollingInterval = React.useRef<NodeJS.Timeout | null>(null);
   const scrollContainerRef = React.useRef<HTMLDivElement>(null);
@@ -83,13 +159,111 @@ export function CheckoutScreen() {
 
   React.useEffect(() => {
     scrollToTop();
-  }, [step, pixData, selectedOffer, evolutionTab, scrollToTop]);
+  }, [step, pixData, scrollToTop]);
+
+  React.useEffect(() => {
+    try {
+      localStorage.setItem('mecura_selected_services', JSON.stringify(selectedServiceIds));
+    } catch {
+      // ignore storage errors
+    }
+    const resolved = resolvePlanFromSelectedServices(selectedServiceIds);
+    if (selectedOffer !== resolved.plan) {
+      setSelectedOffer(resolved.plan);
+    }
+  }, [selectedServiceIds, selectedOffer, setSelectedOffer]);
 
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
   const [couponError, setCouponError] = useState('');
   const [showLegalModal, setShowLegalModal] = useState(false);
+  const [legalModalTab, setLegalModalTab] = useState<LegalTabId>('conselhos');
+  const [tcleAccepted, setTcleAccepted] = useState(false);
+  const [tcleError, setTcleError] = useState<string | null>(null);
   const [successToast, setSuccessToast] = useState<string | null>(null);
+
+  const [expandedServiceIds, setExpandedServiceIds] = useState<Record<string, boolean>>({});
+
+  const openLegalTab = (tab: LegalTabId) => {
+    setLegalModalTab(tab);
+    setShowLegalModal(true);
+  };
+
+  const toggleService = (id: ServiceId) => {
+    setSelectedServiceIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const togglePsicomotorAddon = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSelectedServiceIds((prev) => {
+      const hasPsico = prev.includes('consulta_psicomotor');
+      if (hasPsico) {
+        return prev.filter((item) => item !== 'consulta_psicomotor');
+      }
+      const next = new Set<ServiceId>(prev);
+      next.add('consulta_evolutivo');
+      next.add('consulta_psicomotor');
+      return Array.from(next);
+    });
+  };
+
+  const toggleExpandedService = (id: ServiceId, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setExpandedServiceIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const selectedServices = getServicesByIds(selectedServiceIds);
+  const resolvedServiceMeta = resolvePlanFromSelectedServices(selectedServiceIds);
+  const servicesSummary = formatServicesSummary(selectedServiceIds);
+  const basePrice = calculateServicesTotal(selectedServiceIds);
+
+  let finalPrice = basePrice;
+  if (appliedCoupon) {
+    if (appliedCoupon.discountType === 'fixed') {
+      finalPrice = Math.max(0, basePrice - appliedCoupon.discount);
+    } else {
+      finalPrice = basePrice * (1 - appliedCoupon.discount / 100);
+    }
+  }
+  finalPrice = Math.round(finalPrice * 100) / 100;
+  const maxInstallments = finalPrice >= 250 ? 6 : finalPrice >= 120 ? 5 : 3;
+
+  const persistTcleAcceptance = async () => {
+    const nowIso = new Date().toISOString();
+    const record = {
+      tcleAccepted: true,
+      tcleVersion: TCLE_DATA.version,
+      tcleAcceptedAt: nowIso,
+      tcleScope: selectedServiceIds.join(',') || resolvedServiceMeta.plan,
+      tcleSelectedServices: selectedServices.map((s) => ({ id: s.id, name: s.name, price: s.price })),
+      tcleCouncils: [
+        'CFM 2.314/2022',
+        'CFM 2.336/2023',
+        'CFP 010/2005',
+        'CFP 09/2024',
+        'CFP 06/2019',
+        'CONFEA/CREA Lei 6.496/1977',
+        'CFF/CRF Res. 585/2013',
+        'ANVISA RDC 327/2019 & 660/2022',
+        'LGPD Lei 13.709/2018'
+      ]
+    };
+    try {
+      localStorage.setItem('mecura_tcle_acceptance', JSON.stringify(record));
+    } catch {
+      // ignore storage quota errors
+    }
+    const uid = auth.currentUser?.uid || localStorage.getItem('mecura_patientId');
+    if (uid) {
+      try {
+        await setDoc(doc(db, 'users', uid), record, { merge: true });
+      } catch (err) {
+        console.warn('Aviso ao salvar aceite do TCLE no Firestore:', err);
+      }
+    }
+  };
 
   // Auto-apply coupon from shareable referral link (/convite/BK, /c/BK, ?cupom= / mecura_referral_coupon_code / mecura_applied_coupon)
   React.useEffect(() => {
@@ -101,10 +275,15 @@ export function CheckoutScreen() {
       urlCode = decodeURIComponent(cleanMatch[1]);
       if (cleanMatch[2]) {
         const slug = decodeURIComponent(cleanMatch[2]).toLowerCase();
-        if (slug === 'essencial' || slug === 'basic') setSelectedOffer('basic');
-        else if (slug === 'vip' || slug === 'premium') setSelectedOffer('premium');
-        else if (slug === 'completo' || slug === 'complete' || slug === '360') setSelectedOffer('complete');
-        else if (slug === 'psicologo' || slug === 'psychologist') setSelectedOffer('psychologist');
+        if (slug === 'psicologo' || slug === 'psychologist') {
+          setSelectedServiceIds(['psicologo_acompanhamento']);
+        } else if (slug === 'agronomico' || slug === 'agronomia') {
+          setSelectedServiceIds(['laudo_agronomico']);
+        } else if (slug === 'farmaceutico' || slug === 'farmacia') {
+          setSelectedServiceIds(['farmaceutico_acompanhamento']);
+        } else if (slug === 'essencial' || slug === 'basic') {
+          setSelectedServiceIds(['consulta_essencial']);
+        }
       }
     }
 
@@ -127,7 +306,7 @@ export function CheckoutScreen() {
       setCouponCode(candidateCode);
     }
 
-    const matched = coupons.find(c => c.code.trim().toUpperCase() === candidateCode && c.active);
+    const matched = coupons.find((c) => c.code.trim().toUpperCase() === candidateCode && c.active);
     if (matched) {
       const currentUserId = auth.currentUser?.uid;
       const currentUserEmail = auth.currentUser?.email;
@@ -135,35 +314,14 @@ export function CheckoutScreen() {
       const identifiers = [currentUserId, currentUserEmail, localPatientId].filter(Boolean) as string[];
 
       const isOverLimit = Boolean(matched.quantity && matched.quantity > 0 && (matched.usedCount || 0) >= matched.quantity);
-      const alreadyUsedByMe = Boolean(matched.usedBy && identifiers.some(id => matched.usedBy!.includes(id)));
+      const alreadyUsedByMe = Boolean(matched.usedBy && identifiers.some((id) => matched.usedBy!.includes(id)));
 
       if (!isOverLimit && !alreadyUsedByMe) {
         setAppliedCoupon(matched);
         localStorage.setItem('mecura_applied_coupon', JSON.stringify(matched));
       }
     }
-  }, [coupons, appliedCoupon, couponCode, setSelectedOffer]);
-
-  const getOfferBasePrice = (offer: 'basic' | 'premium' | 'psychologist' | 'complete' | null) => {
-    switch (offer) {
-      case 'basic': return 49.90;
-      case 'psychologist': return 150.00;
-      case 'premium': return 249.90;
-      case 'complete': return 387.00;
-      default: return 387.00;
-    }
-  };
-
-  const basePrice = getOfferBasePrice(selectedOffer);
-  let finalPrice = basePrice;
-  if (appliedCoupon) {
-    if (appliedCoupon.discountType === 'fixed') {
-      finalPrice = Math.max(0, basePrice - appliedCoupon.discount);
-    } else {
-      finalPrice = basePrice * (1 - appliedCoupon.discount / 100);
-    }
-  }
-  finalPrice = Math.round(finalPrice * 100) / 100;
+  }, [coupons, appliedCoupon, couponCode]);
 
   const handleApplyCoupon = () => {
     setCouponError('');
@@ -176,15 +334,14 @@ export function CheckoutScreen() {
     const identifiers = [currentUserId, currentUserEmail, localPatientId, localUserId].filter(Boolean) as string[];
 
     const searchCode = couponCode.trim().toUpperCase();
-    const coupon = coupons.find(c => c.code.toUpperCase() === searchCode && c.active);
-    
+    const coupon = coupons.find((c) => c.code.toUpperCase() === searchCode && c.active);
+
     if (coupon) {
       if (coupon.ownerId && currentUserId && coupon.ownerId === currentUserId) {
         setCouponError('Você não pode usar seu próprio cupom de indicação.');
         return;
       }
-      
-      // Check quantity limit across all users
+
       if (coupon.quantity && coupon.quantity > 0) {
         const currentCount = coupon.usedCount || 0;
         if (currentCount >= coupon.quantity) {
@@ -192,13 +349,12 @@ export function CheckoutScreen() {
           return;
         }
       }
-      
-      // Check if this specific user already used it
-      if (coupon.usedBy && identifiers.some(id => coupon.usedBy!.includes(id))) {
+
+      if (coupon.usedBy && identifiers.some((id) => coupon.usedBy!.includes(id))) {
         setCouponError('Você já utilizou este cupom anteriormente. Cada cupom é válido apenas uma vez por cliente.');
         return;
       }
-      
+
       setAppliedCoupon(coupon);
       localStorage.setItem('mecura_applied_coupon', JSON.stringify(coupon));
     } else {
@@ -207,39 +363,56 @@ export function CheckoutScreen() {
   };
 
   const handlePayment = async () => {
-    if (!paymentMethod || !selectedOffer) return;
+    if (!paymentMethod || selectedServices.length === 0) {
+      setErrorToast('Selecione ao menos um serviço para continuar.');
+      return;
+    }
+    if (!tcleAccepted) {
+      const msg =
+        'Para sua segurança e conformidade com o CFM, CFP, CREA, CFF e LGPD, marque o aceite do Termo de Consentimento (TCLE) antes de prosseguir.';
+      setTcleError(msg);
+      setErrorToast(msg);
+      return;
+    }
+    setTcleError(null);
     setIsLoading(true);
-    localStorage.setItem('last_offer', selectedOffer);
+
+    const resolvedPlan = resolvedServiceMeta.plan;
+    const serializedServices = selectedServices.map((s) => ({
+      id: s.id,
+      name: s.name,
+      shortName: s.shortName,
+      category: s.category,
+      price: s.price
+    }));
+
+    localStorage.setItem('last_offer', resolvedPlan);
+    localStorage.setItem('mecura_selected_services', JSON.stringify(selectedServiceIds));
+    await persistTcleAcceptance();
 
     // Se o cupom deu 100% de desconto (grátis)
     if (finalPrice <= 0) {
       handleSuccess();
       return;
     }
-    
+
     try {
       if (appliedCoupon?.ownerId) {
         await incrementBonus(50, appliedCoupon.ownerId);
       }
     } catch (error) {
-      console.warn("Coupon bonus warning:", error);
+      console.warn('Coupon bonus warning:', error);
     }
-    
+
     const currentUserId = auth.currentUser?.uid || localStorage.getItem('mecura_patientId') || undefined;
-
-    const offerTitles: Record<string, string> = {
-      complete: 'Plano Completo 360° (Médico + Psicólogo) - Mecura',
-      premium: 'Acompanhamento VIP + Laudo HC (Médico) - Mecura',
-      psychologist: 'Consulta + Laudo com Psicólogo Marco Antônio - Mecura',
-      basic: 'Consulta Essencial Mecura'
-    };
-
-    const title = offerTitles[selectedOffer || 'complete'] || 'Consulta Mecura';
-    const isPrem = selectedOffer === 'premium' || selectedOffer === 'complete';
-    const installments = selectedOffer === 'complete' ? 6 : (selectedOffer === 'premium' ? 5 : 3);
-    const isViaReferralLink = typeof window !== 'undefined' &&
+    const title = `${servicesSummary} - Mecura`.slice(0, 220);
+    const isPrem = resolvedServiceMeta.isPremium;
+    const isViaReferralLink =
+      typeof window !== 'undefined' &&
       localStorage.getItem('mecura_referral_via_link') === 'true' &&
-      (!appliedCoupon || (localStorage.getItem('mecura_referral_coupon_code') || '').trim().toUpperCase() === appliedCoupon.code.trim().toUpperCase());
+      (!appliedCoupon ||
+        (localStorage.getItem('mecura_referral_coupon_code') || '').trim().toUpperCase() ===
+          appliedCoupon.code.trim().toUpperCase());
 
     if (paymentMethod === 'pix') {
       try {
@@ -254,7 +427,9 @@ export function CheckoutScreen() {
             firstName: userName || 'Paciente',
             patientId: currentUserId,
             isPremium: isPrem,
-            plan: selectedOffer,
+            plan: resolvedPlan,
+            selectedServiceIds,
+            selectedServices: serializedServices,
             couponCode: appliedCoupon?.code || undefined,
             couponId: appliedCoupon?.id || undefined,
             affiliateName: appliedCoupon?.affiliateName || undefined,
@@ -262,34 +437,34 @@ export function CheckoutScreen() {
             viaLink: isViaReferralLink
           })
         });
-        
+
         if (response.ok) {
           const data = await response.json();
           if (data.id && data.qr_code && data.qr_code_base64) {
             if (typeof window !== 'undefined') {
               localStorage.setItem('mecura_pending_payment_id', data.id.toString());
-              localStorage.setItem('last_offer', selectedOffer);
+              localStorage.setItem('last_offer', resolvedPlan);
             }
             setPixData({
               id: data.id.toString(),
               qr_code: data.qr_code,
               qr_code_base64: data.qr_code_base64,
-              plan: selectedOffer
+              plan: resolvedPlan
             });
             setIsLoading(false);
             return;
           }
         } else {
           const errData = await response.json().catch(() => ({}));
-          console.error("Erro MP Pix:", errData);
-          setErrorToast(errData.details || errData.error || "Falha ao gerar o Pix via Mercado Pago.");
+          console.error('Erro MP Pix:', errData);
+          setErrorToast(errData.details || errData.error || 'Falha ao gerar o Pix via Mercado Pago.');
           setIsLoading(false);
           return;
         }
       } catch (err) {
-        console.error("Erro ao gerar PIX: ", err);
+        console.error('Erro ao gerar PIX: ', err);
       }
-      setErrorToast("Falha ao gerar o Pix. Verifique sua conexão e tente novamente.");
+      setErrorToast('Falha ao gerar o Pix. Verifique sua conexão e tente novamente.');
       setIsLoading(false);
       return;
     }
@@ -303,12 +478,14 @@ export function CheckoutScreen() {
             title,
             price: finalPrice,
             originalPrice: basePrice,
-            installments,
+            installments: maxInstallments,
             payerEmail: auth.currentUser?.email || useStore.getState().userEmail || 'paciente@mecura.com',
             payerName: userName || 'Paciente',
             patientId: currentUserId,
             isPremium: isPrem,
-            plan: selectedOffer,
+            plan: resolvedPlan,
+            selectedServiceIds,
+            selectedServices: serializedServices,
             couponCode: appliedCoupon?.code || undefined,
             couponId: appliedCoupon?.id || undefined,
             affiliateName: appliedCoupon?.affiliateName || undefined,
@@ -321,11 +498,11 @@ export function CheckoutScreen() {
           const data = await response.json();
           if (data.init_point) {
             if (typeof window !== 'undefined') {
-              localStorage.setItem('last_offer', selectedOffer);
+              localStorage.setItem('last_offer', resolvedPlan);
             }
             setCardUrl(data.init_point);
             setIsLoading(false);
-            
+
             try {
               const link = document.createElement('a');
               link.href = data.init_point;
@@ -334,49 +511,66 @@ export function CheckoutScreen() {
               document.body.appendChild(link);
               link.click();
               document.body.removeChild(link);
-            } catch (e) {
-              console.log("Popup contido pelo navegador, botão direto disponível.");
+            } catch {
+              console.log('Popup contido pelo navegador, botão direto disponível.');
             }
             return;
           }
         }
         setIsLoading(false);
-        setErrorToast("Não foi possível gerar a página de pagamento do Mercado Pago. Por favor, tente novamente ou pague via Pix.");
+        setErrorToast('Não foi possível gerar a página de pagamento do Mercado Pago. Por favor, tente novamente ou pague via Pix.');
       } catch (err) {
-        console.error("Erro ao iniciar pagamento com cartão: ", err);
+        console.error('Erro ao iniciar pagamento com cartão: ', err);
         setIsLoading(false);
-        setErrorToast("Erro de conexão ao abrir o Mercado Pago. Verifique sua internet e tente novamente.");
+        setErrorToast('Erro de conexão ao abrir o Mercado Pago. Verifique sua internet e tente novamente.');
       }
       return;
     }
-    
+
     setIsLoading(false);
   };
 
   const handleSuccess = async (mpIdCustom?: string, overridePlan?: 'basic' | 'premium' | 'psychologist' | 'complete') => {
     setIsLoading(false);
-    setSuccessToast("Pagamento confirmado com sucesso! Liberando acesso...");
-    const urlPlan = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('plan') : null;
+    setSuccessToast('Pagamento confirmado com sucesso! Liberando acesso...');
+
+    const currentIds = selectedServiceIds.length > 0 ? selectedServiceIds : readInitialSelectedServices(selectedOffer);
+    const currentItems = getServicesByIds(currentIds);
+    const meta = resolvePlanFromSelectedServices(currentIds);
     const validPlans = ['basic', 'premium', 'psychologist', 'complete'];
-    const rawOffer =
+    const urlPlan = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('plan') : null;
+
+    const finalPlan = (
       (overridePlan && validPlans.includes(overridePlan) ? overridePlan : null) ||
       (pixData?.plan && validPlans.includes(pixData.plan) ? pixData.plan : null) ||
       (urlPlan && validPlans.includes(urlPlan) ? urlPlan : null) ||
-      (useStore.getState().selectedOffer && validPlans.includes(useStore.getState().selectedOffer as string) ? useStore.getState().selectedOffer : null) ||
-      (selectedOffer && validPlans.includes(selectedOffer) ? selectedOffer : null) ||
-      (typeof window !== 'undefined' && validPlans.includes(localStorage.getItem('last_offer') || '') ? localStorage.getItem('last_offer') : null) ||
-      'basic';
+      meta.plan
+    ) as 'basic' | 'premium' | 'psychologist' | 'complete';
 
-    const resolvedOffer = rawOffer as 'basic' | 'premium' | 'psychologist' | 'complete';
-    const isPrem = resolvedOffer === 'premium' || resolvedOffer === 'complete';
-    const isPsicoOnly = resolvedOffer === 'psychologist';
-    const targetQueueType = isPsicoOnly ? 'psychologist' : 'doctor';
-    const finalPlan = resolvedOffer;
-    const allowDualChat = finalPlan === 'complete';
+    const isPrem = meta.isPremium || finalPlan === 'premium' || finalPlan === 'complete';
+    const targetQueueType = finalPlan === 'psychologist' ? 'psychologist' : meta.queueType;
+    const allowDualChat = meta.allowDualChat || finalPlan === 'complete';
+    const summaryLabel = formatServicesSummary(currentIds);
+    const serializedServices = currentItems.map((s) => ({
+      id: s.id,
+      name: s.name,
+      shortName: s.shortName,
+      category: s.category,
+      price: s.price
+    }));
 
     const st = useStore.getState();
-    const patientUid = auth.currentUser?.uid || st.patientId || (typeof window !== 'undefined' ? (localStorage.getItem('mecura_patientId') || localStorage.getItem('patient_id')) : '') || ('paciente_' + Date.now());
-    const patientName = auth.currentUser?.displayName || (typeof window !== 'undefined' ? localStorage.getItem('mecura_patient_name') : '') || userName || st.userName || 'Paciente';
+    const patientUid =
+      auth.currentUser?.uid ||
+      st.patientId ||
+      (typeof window !== 'undefined' ? localStorage.getItem('mecura_patientId') || localStorage.getItem('patient_id') : '') ||
+      'paciente_' + Date.now();
+    const patientName =
+      auth.currentUser?.displayName ||
+      (typeof window !== 'undefined' ? localStorage.getItem('mecura_patient_name') : '') ||
+      userName ||
+      st.userName ||
+      'Paciente';
     const patientEmail = auth.currentUser?.email || st.userEmail || '';
     const patientPhone = st.userPhone || '';
     const patientCpf = st.userCpf || '';
@@ -385,22 +579,37 @@ export function CheckoutScreen() {
     const referralCodeFallback = typeof window !== 'undefined' ? localStorage.getItem('mecura_referral_coupon_code') : null;
     const couponToConsume: Coupon | null =
       appliedCoupon ||
-      (savedCouponStr ? (() => { try { return JSON.parse(savedCouponStr); } catch { return null; } })() : null) ||
-      (referralCodeFallback ? coupons.find(c => c.code.trim().toUpperCase() === referralCodeFallback.trim().toUpperCase()) || null : null);
+      (savedCouponStr
+        ? (() => {
+            try {
+              return JSON.parse(savedCouponStr);
+            } catch {
+              return null;
+            }
+          })()
+        : null) ||
+      (referralCodeFallback
+        ? coupons.find((c) => c.code.trim().toUpperCase() === referralCodeFallback.trim().toUpperCase()) || null
+        : null);
 
-    const isViaReferralLink = typeof window !== 'undefined' &&
+    const isViaReferralLink =
+      typeof window !== 'undefined' &&
       localStorage.getItem('mecura_referral_via_link') === 'true' &&
-      Boolean(couponToConsume && (!referralCodeFallback || referralCodeFallback.trim().toUpperCase() === couponToConsume.code.trim().toUpperCase()));
+      Boolean(
+        couponToConsume &&
+          (!referralCodeFallback || referralCodeFallback.trim().toUpperCase() === couponToConsume.code.trim().toUpperCase())
+      );
 
-    const offerBaseVal = getOfferBasePrice(finalPlan);
-    const paidAmount = finalPrice !== undefined ? finalPrice : offerBaseVal;
+    const offerBaseVal = calculateServicesTotal(currentIds);
+    const paidAmount = finalPrice > 0 || appliedCoupon ? finalPrice : offerBaseVal;
     const commPct = Number(couponToConsume?.commissionPercentage || 0);
     const { commissionValue: commVal } = calculateAffiliateCommission({
       paidPrice: paidAmount,
       commissionPercentage: commPct,
-      planKey: finalPlan
+      planKey: finalPlan,
+      planName: summaryLabel
     });
-    const resolvedPaymentId = String(mpIdCustom || pixData?.id || ('mp_' + finalPlan + '_' + Date.now()));
+    const resolvedPaymentId = String(mpIdCustom || pixData?.id || 'mp_' + finalPlan + '_' + Date.now());
 
     setPagamentoPremium(isPrem);
     setPagamentoConsulta(true);
@@ -431,99 +640,102 @@ export function CheckoutScreen() {
       selectedOffer: finalPlan
     });
 
-    const planTypeNames: Record<string, string> = {
-      complete: 'Plano Completo VIP (Médico + Psicólogo)',
-      premium: 'Acompanhamento VIP (Médico)',
-      psychologist: 'Consulta com Psicólogo + Laudo',
-      basic: 'Consulta Essencial (Médico)'
-    };
-
-    const professionalNames: Record<string, string> = {
-      complete: 'Dr. Guilherme T. Dias (CRM 17259) & Marco Antônio Boastik (CRP 08/49215)',
-      premium: 'Dr. Guilherme T. Dias (CRM 17259)',
-      psychologist: 'Marco Antônio Boastik (CRP 08/49215)',
-      basic: 'Dr. Guilherme T. Dias (CRM 17259)'
-    };
-
-    // 1. Update user document first so queue guards immediately see active paid status
+    // 1. Update user document
     try {
       if (patientUid) {
-        await setDoc(doc(db, 'users', patientUid), {
-          pagamento_consulta: true,
-          pagamento_premium: isPrem,
-          hasPaid: true,
-          isPaid: true,
-          plan: finalPlan,
-          selectedOffer: finalPlan,
-          tier: isPrem ? 'Premium' : 'basic',
-          queueType: targetQueueType,
-          allowDualChat,
-          isPremium: isPrem,
-          consultationStatus: 'waiting',
-          inQueue: true,
-          isConsultationFinished: false,
-          consultationActive: false,
-          lastPaymentDate: new Date().toISOString(),
-          ...(couponToConsume ? {
-            usedCouponCode: couponToConsume.code,
-            affiliateName: couponToConsume.affiliateName || '',
-            viaReferralLink: isViaReferralLink
-          } : {})
-        }, { merge: true });
+        await setDoc(
+          doc(db, 'users', patientUid),
+          {
+            pagamento_consulta: true,
+            pagamento_premium: isPrem,
+            hasPaid: true,
+            isPaid: true,
+            plan: finalPlan,
+            selectedOffer: finalPlan,
+            selectedServiceIds: currentIds,
+            selectedServices: serializedServices,
+            servicesSummary: summaryLabel,
+            tier: isPrem ? 'Premium' : 'basic',
+            queueType: targetQueueType,
+            allowDualChat,
+            isPremium: isPrem,
+            consultationStatus: 'waiting',
+            inQueue: true,
+            isConsultationFinished: false,
+            consultationActive: false,
+            lastPaymentDate: new Date().toISOString(),
+            ...(couponToConsume
+              ? {
+                  usedCouponCode: couponToConsume.code,
+                  affiliateName: couponToConsume.affiliateName || '',
+                  viaReferralLink: isViaReferralLink
+                }
+              : {})
+          },
+          { merge: true }
+        );
       }
     } catch (e) {
-      console.error("Erro ao atualizar documento do usuário:", e);
+      console.error('Erro ao atualizar documento do usuário:', e);
     }
 
     // 2. Record payment metadata in payments collection only when a real numeric Mercado Pago payment ID exists
     if (/^\d+$/.test(resolvedPaymentId) && paidAmount > 0) {
       try {
-        await setDoc(doc(db, 'payments', resolvedPaymentId), {
-          mpId: resolvedPaymentId,
-          type: planTypeNames[finalPlan] || 'Consulta Médica',
-          grossValue: paidAmount,
-          originalValue: offerBaseVal,
-          plan: finalPlan,
-          selectedOffer: finalPlan,
-          queueType: targetQueueType,
-          allowDualChat,
-          isPremium: isPrem,
-          isRealMpPayment: true,
-          patientName: patientName || 'Paciente',
-          payerName: patientName || 'Paciente',
-          patientEmail: patientEmail || '',
-          payerEmail: patientEmail || '',
-          patientPhone: patientPhone || '',
-          patientCpf: patientCpf || '',
-          patientId: patientUid || '',
-          professional: professionalNames[finalPlan] || 'Dr. Guilherme T. Dias (CRM 17259)',
-          status: 'approved',
-          ...(couponToConsume ? {
-            couponCode: couponToConsume.code,
-            couponId: couponToConsume.id,
-            couponDiscount: couponToConsume.discount,
-            affiliateName: couponToConsume.affiliateName || '',
-            commissionPercentage: commPct,
-            commissionValue: commVal,
-            viaReferralLink: isViaReferralLink
-          } : {})
-        }, { merge: true });
+        await setDoc(
+          doc(db, 'payments', resolvedPaymentId),
+          {
+            mpId: resolvedPaymentId,
+            type: summaryLabel,
+            grossValue: paidAmount,
+            originalValue: offerBaseVal,
+            plan: finalPlan,
+            selectedOffer: finalPlan,
+            selectedServiceIds: currentIds,
+            selectedServices: serializedServices,
+            queueType: targetQueueType,
+            allowDualChat,
+            isPremium: isPrem,
+            isRealMpPayment: true,
+            patientName: patientName || 'Paciente',
+            payerName: patientName || 'Paciente',
+            patientEmail: patientEmail || '',
+            payerEmail: patientEmail || '',
+            patientPhone: patientPhone || '',
+            patientCpf: patientCpf || '',
+            patientId: patientUid || '',
+            professional: meta.professionalsLabel,
+            status: 'approved',
+            ...(couponToConsume
+              ? {
+                  couponCode: couponToConsume.code,
+                  couponId: couponToConsume.id,
+                  couponDiscount: couponToConsume.discount,
+                  affiliateName: couponToConsume.affiliateName || '',
+                  commissionPercentage: commPct,
+                  commissionValue: commVal,
+                  viaReferralLink: isViaReferralLink
+                }
+              : {})
+          },
+          { merge: true }
+        );
       } catch (e) {
-        console.error("Erro ao registrar pagamento em payments:", e);
+        console.error('Erro ao registrar pagamento em payments:', e);
       }
     }
 
-    // 3. Consume coupon for this user & record affiliate commission
+    // 3. Consume coupon & record affiliate commission
     if (couponToConsume) {
       try {
         const uid = patientUid || 'paciente_' + Date.now().toString(36);
         const uemail = patientEmail || undefined;
         await useCoupon(couponToConsume.id || couponToConsume.code, uid, uemail, {
-          planName: planTypeNames[finalPlan] || 'Consulta Mecura',
+          planName: summaryLabel,
           planKey: finalPlan,
           price: paidAmount,
           originalPrice: offerBaseVal,
-          discountApplied: Number((offerBaseVal - paidAmount).toFixed(2)),
+          discountApplied: Number(Math.max(0, offerBaseVal - paidAmount).toFixed(2)),
           isPremium: isPrem,
           userName: patientName,
           userPhone: patientPhone,
@@ -537,7 +749,7 @@ export function CheckoutScreen() {
           localStorage.removeItem('mecura_referral_via_link');
         }
       } catch (e) {
-        console.error("Erro ao registrar uso do cupom:", e);
+        console.error('Erro ao registrar uso do cupom:', e);
       }
     }
 
@@ -545,17 +757,25 @@ export function CheckoutScreen() {
     try {
       await joinQueue({
         id: patientUid,
-        patientName: patientName,
+        patientName,
         email: patientEmail,
         phone: patientPhone,
         cpf: patientCpf,
         birthDate: st.userBirthDate || '',
-        answers: st.answers || {},
+        answers: {
+          ...(st.answers || {}),
+          selectedServiceIds: currentIds,
+          selectedServices: serializedServices,
+          servicesSummary: summaryLabel
+        },
         isPremium: isPrem,
         plan: finalPlan,
         queueType: targetQueueType,
         allowDualChat,
         selectedOffer: finalPlan,
+        selectedServiceIds: currentIds,
+        selectedServices: serializedServices,
+        servicesSummary: summaryLabel,
         freshPayment: true,
         pagamento_consulta: true,
         pagamento_premium: isPrem,
@@ -563,7 +783,7 @@ export function CheckoutScreen() {
         isPaid: true
       } as any);
     } catch (err) {
-      console.error("Erro ao ingressar na fila pós-pagamento:", err);
+      console.error('Erro ao ingressar na fila pós-pagamento:', err);
     }
 
     setTimeout(() => {
@@ -572,12 +792,14 @@ export function CheckoutScreen() {
   };
 
   React.useEffect(() => {
-    const activePaymentId = pixData?.id || (typeof window !== 'undefined' ? localStorage.getItem('mecura_pending_payment_id') : null);
+    const activePaymentId =
+      pixData?.id || (typeof window !== 'undefined' ? localStorage.getItem('mecura_pending_payment_id') : null);
     let isHandled = false;
 
     const checkPaymentNow = async () => {
       if (isHandled) return;
-      const payId = pixData?.id || (typeof window !== 'undefined' ? localStorage.getItem('mecura_pending_payment_id') : null);
+      const payId =
+        pixData?.id || (typeof window !== 'undefined' ? localStorage.getItem('mecura_pending_payment_id') : null);
       if (payId) {
         try {
           const res = await fetchApi(`/api/payment-status/${payId}`);
@@ -595,7 +817,10 @@ export function CheckoutScreen() {
         }
       }
 
-      const currentUid = auth.currentUser?.uid || useStore.getState().patientId || (typeof window !== 'undefined' ? localStorage.getItem('mecura_patientId') : null);
+      const currentUid =
+        auth.currentUser?.uid ||
+        useStore.getState().patientId ||
+        (typeof window !== 'undefined' ? localStorage.getItem('mecura_patientId') : null);
       if (currentUid) {
         try {
           const vRes = await fetchApi('/api/verify-patient-payment', {
@@ -615,7 +840,7 @@ export function CheckoutScreen() {
               handleSuccess(payId || undefined, backendPlan);
             }
           }
-        } catch (e) {
+        } catch {
           // ignore
         }
       }
@@ -650,21 +875,18 @@ export function CheckoutScreen() {
 
     if (!paymentId && !statusParam && !paymentParam) {
       const st = useStore.getState();
-      const isFinished = st.isConsultationFinished || (typeof window !== 'undefined' && localStorage.getItem('mecura_consultation_finished') === 'true');
+      const isFinished =
+        st.isConsultationFinished ||
+        (typeof window !== 'undefined' && localStorage.getItem('mecura_consultation_finished') === 'true');
       const approvedAtRaw = typeof window !== 'undefined' ? Number(localStorage.getItem('mecura_payment_approved_at') || 0) : 0;
-      const isRecentlyApproved = approvedAtRaw > 0 && (Date.now() - approvedAtRaw) < 120000;
+      const isRecentlyApproved = approvedAtRaw > 0 && Date.now() - approvedAtRaw < 120000;
       if (!isFinished && (st.inQueue || isRecentlyApproved) && typeof window !== 'undefined' && localStorage.getItem('mecura_pagamento') === 'true') {
         navigate('/queue');
         return;
       }
     }
-    
+
     if (paymentParam === 'failed' || paymentParam === 'cancelled' || statusParam === 'rejected') {
-      if (planParam && ['basic', 'premium', 'psychologist', 'complete'].includes(planParam)) {
-        setSelectedOffer(planParam);
-      } else {
-        setSelectedOffer('basic');
-      }
       setStep('checkout');
       setPaymentMethod('card');
       setPagamentoConsulta(false);
@@ -672,7 +894,9 @@ export function CheckoutScreen() {
         localStorage.removeItem('mecura_pagamento');
         localStorage.removeItem('mecura_consultation_active');
       }
-      setErrorToast('O pagamento com cartão não foi concluído ou foi recusado pelo Mercado Pago. Você pode tentar novamente com outro cartão ou pagar via Pix.');
+      setErrorToast(
+        'O pagamento com cartão não foi concluído ou foi recusado pelo Mercado Pago. Você pode tentar novamente com outro cartão ou pagar via Pix.'
+      );
       window.history.replaceState({}, '', window.location.pathname);
       return;
     }
@@ -681,15 +905,15 @@ export function CheckoutScreen() {
       setIsLoading(true);
       if (paymentId) {
         fetch(`/api/payment-status/${paymentId}`)
-          .then(res => res.json())
-          .then(data => {
+          .then((res) => res.json())
+          .then((data) => {
             setIsLoading(false);
             window.history.replaceState({}, '', window.location.pathname);
             handleSuccess(paymentId, data.plan || planParam || undefined);
           })
-          .catch(err => {
+          .catch((err) => {
             setIsLoading(false);
-            console.error("Erro ao verificar pagamento MP, aplicando aprovação:", err);
+            console.error('Erro ao verificar pagamento MP, aplicando aprovação:', err);
             window.history.replaceState({}, '', window.location.pathname);
             handleSuccess(paymentId, planParam || undefined);
           });
@@ -698,101 +922,98 @@ export function CheckoutScreen() {
         window.history.replaceState({}, '', window.location.pathname);
         handleSuccess(undefined, planParam || undefined);
       }
-      return;
     }
+  }, [navigate, setPagamentoConsulta]);
 
-    if (!selectedOffer) {
-      const savedOffer = localStorage.getItem('last_offer');
-      if (savedOffer === 'basic' || savedOffer === 'premium' || savedOffer === 'psychologist' || savedOffer === 'complete') {
-        setSelectedOffer(savedOffer as any);
-        if (savedOffer === 'basic') setEvolutionTab('basic');
-        else if (savedOffer === 'premium') setEvolutionTab('vip');
-        else if (savedOffer === 'psychologist') setEvolutionTab('psychologist');
-        else setEvolutionTab('complete');
-      } else {
-        setSelectedOffer('complete');
-        setEvolutionTab('complete');
-      }
-    } else {
-      localStorage.setItem('last_offer', selectedOffer);
-      if (selectedOffer === 'basic') setEvolutionTab('basic');
-      else if (selectedOffer === 'premium') setEvolutionTab('vip');
-      else if (selectedOffer === 'psychologist') setEvolutionTab('psychologist');
-      else if (selectedOffer === 'complete') setEvolutionTab('complete');
-    }
-  }, [selectedOffer, navigate, setSelectedOffer, setPagamentoConsulta]);
-
-  if (!selectedOffer) {
-    return null;
-  }
+  const visibleServices =
+    activeCategory === 'all'
+      ? INDIVIDUAL_SERVICES
+      : INDIVIDUAL_SERVICES.filter((s) => s.category === activeCategory);
 
   return (
     <div className="flex flex-col min-h-full bg-[#000000] text-white overflow-hidden relative">
       {/* Header */}
-      <motion.div 
+      <motion.div
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="absolute top-0 left-0 right-0 p-6 z-20 flex justify-between items-center bg-[#000000]/85 backdrop-blur-xl border-b border-white/5"
+        className="absolute top-0 left-0 right-0 px-4 sm:px-6 py-4 z-20 flex justify-between items-center bg-[#000000]/90 backdrop-blur-xl border-b border-white/5"
       >
-        <button 
+        <button
+          type="button"
           onClick={() => {
-            if (step === 'checkout') setStep('evolution');
-            else if (step === 'evolution') setStep('discount');
+            if (pixData) setPixData(null);
+            else if (cardUrl) setCardUrl(null);
+            else if (step === 'checkout') setStep('services');
             else navigate(-1);
             scrollToTop();
           }}
-          className="w-10 h-10 rounded-full flex items-center justify-center bg-white/5 border border-white/10 hover:bg-white/10 transition-all"
+          className="w-10 h-10 rounded-full flex items-center justify-center bg-white/5 border border-white/10 hover:bg-white/10 transition-all cursor-pointer"
         >
           <ChevronLeft className="w-5 h-5 text-white" />
         </button>
+
         <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-mecura-neon/10 border border-mecura-neon/20 shadow-[0_0_15px_rgba(166,255,0,0.1)]">
           <Lock className="w-3.5 h-3.5 text-mecura-neon" />
           <span className="text-[10px] font-bold text-mecura-neon uppercase tracking-widest">
-            {step === 'evolution' ? 'Suporte & Salvo-Conduto' : 'Pagamento Seguro'}
+            {step === 'services' ? 'Serviços Individuais' : 'Pagamento Seguro'}
           </span>
         </div>
+
+        <button
+          type="button"
+          onClick={() => openLegalTab('conselhos')}
+          className="text-[10px] font-bold text-[#9A9AB5] hover:text-mecura-neon transition-colors border border-white/10 bg-white/5 px-2.5 py-1.5 rounded-full cursor-pointer"
+        >
+          Conselhos
+        </button>
       </motion.div>
 
-      <div 
+      <div
         ref={scrollContainerRef}
-        className={`flex-1 overflow-y-auto pt-24 ${step === 'evolution' ? 'pb-52' : 'pb-40'} px-4 sm:px-6 flex flex-col relative z-10`}
+        className={`flex-1 overflow-y-auto pt-20 ${step === 'services' ? 'pb-56' : 'pb-48'} px-4 sm:px-6 flex flex-col relative z-10 max-w-2xl w-full mx-auto`}
       >
         <AnimatePresence mode="wait">
           {pixData ? (
-            <motion.div 
+            <motion.div
               key="pix"
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="flex flex-col items-center pt-6"
+              className="flex flex-col items-center pt-4"
             >
-              <div className={`w-20 h-20 rounded-full flex items-center justify-center mb-6 shadow-[0_0_30px_rgba(0,0,0,0.5)] ${selectedOffer === 'basic' ? 'bg-[#A6FF00]/10 border border-[#A6FF00]/20' : 'bg-[#A6FF00]/10 border border-[#A6FF00]/20'}`}>
-                 <PixIcon className={`w-10 h-10 ${selectedOffer === 'basic' ? 'text-mecura-neon' : 'text-[#A6FF00]'}`} />
+              <div className="w-20 h-20 rounded-full flex items-center justify-center mb-5 shadow-[0_0_30px_rgba(0,0,0,0.5)] bg-[#A6FF00]/10 border border-[#A6FF00]/20">
+                <PixIcon className="w-10 h-10 text-mecura-neon" />
               </div>
 
               <h2 className="text-2xl font-bold text-center text-white mb-2 tracking-tight">Escaneie o QR Code</h2>
-              <p className="text-[#8A8A9E] text-center text-[15px] mb-8 max-w-[280px] font-light">Pague via Pix agora para liberar seu acesso imediatamente dentro do app.</p>
+              <p className="text-[#8A8A9E] text-center text-sm mb-2 max-w-[300px]">
+                Pague via Pix agora para liberar seu atendimento imediatamente dentro do app.
+              </p>
+              <p className="text-mecura-neon font-black text-lg mb-6">{formatBRL(finalPrice)}</p>
 
-              <div className="bg-white p-5 rounded-[32px] mb-8 shadow-2xl relative group">
-                <img 
-                  src={`data:image/png;base64,${pixData.qr_code_base64}`} 
-                  alt="Pix QR Code" 
+              <div className="bg-white p-5 rounded-[32px] mb-6 shadow-2xl relative group">
+                <img
+                  src={`data:image/png;base64,${pixData.qr_code_base64}`}
+                  alt="Pix QR Code"
                   className="w-56 h-56 mx-auto relative z-10"
                 />
                 <div className="absolute inset-0 border-[6px] border-mecura-neon/20 rounded-[32px] animate-pulse -z-10" />
               </div>
 
-              <div className="w-full bg-[#12121A] rounded-[32px] p-6 border border-white/5 mb-8 shadow-xl">
-                <p className="text-[#8A8A9E] text-[10px] uppercase font-bold tracking-widest text-center mb-4">Código Pix Copia e Cola</p>
-                <div className="bg-[#050508] border border-white/5 p-4 rounded-2xl flex items-center gap-3">
+              <div className="w-full bg-[#12121A] rounded-[28px] p-5 border border-white/5 mb-6 shadow-xl">
+                <p className="text-[#8A8A9E] text-[10px] uppercase font-bold tracking-widest text-center mb-3">
+                  Código Pix Copia e Cola
+                </p>
+                <div className="bg-[#050508] border border-white/5 p-3.5 rounded-2xl flex items-center gap-3">
                   <span className="text-[12px] text-[#8A8A9E] truncate font-mono text-left flex-1">{pixData.qr_code}</span>
-                  <button 
+                  <button
+                    type="button"
                     onClick={() => {
-                      navigator.clipboard.writeText(pixData.qr_code);
+                      navigator.clipboard.writeText(pixData.qr_code).catch(() => {});
                       setCopiedPix(true);
                       setTimeout(() => setCopiedPix(false), 2500);
                     }}
-                    className="bg-mecura-neon/10 hover:bg-mecura-neon/20 text-mecura-neon p-3 rounded-xl transition-colors border border-mecura-neon/20 flex items-center gap-1.5"
+                    className="bg-mecura-neon/10 hover:bg-mecura-neon/20 text-mecura-neon p-2.5 rounded-xl transition-colors border border-mecura-neon/20 flex items-center gap-1.5 cursor-pointer"
                   >
                     {copiedPix ? <Check className="w-5 h-5" /> : <Ticket className="w-5 h-5" />}
                     {copiedPix && <span className="text-[11px] font-bold">Copiado!</span>}
@@ -800,36 +1021,38 @@ export function CheckoutScreen() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-3 py-4 bg-mecura-neon/5 px-6 rounded-full border border-mecura-neon/10">
+              <div className="flex items-center gap-3 py-3.5 bg-mecura-neon/5 px-6 rounded-full border border-mecura-neon/10">
                 <div className="w-2.5 h-2.5 bg-mecura-neon rounded-full animate-pulse shadow-[0_0_10px_#A6FF00]" />
-                <span className="text-mecura-neon text-sm font-bold tracking-widest uppercase">Aguardando confirmação...</span>
+                <span className="text-mecura-neon text-xs font-bold tracking-widest uppercase">
+                  Aguardando confirmação...
+                </span>
               </div>
 
-              <button 
+              <button
+                type="button"
                 onClick={() => setPixData(null)}
-                className="mt-8 text-[#8A8A9E] text-sm font-medium hover:text-white transition-colors underline decoration-white/20 underline-offset-4"
+                className="mt-6 text-[#8A8A9E] text-sm font-medium hover:text-white transition-colors underline decoration-white/20 underline-offset-4 cursor-pointer"
               >
                 Escolher outro pagamento
               </button>
             </motion.div>
           ) : cardUrl ? (
-            <motion.div 
+            <motion.div
               key="card"
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="flex flex-col items-center pt-6"
+              className="flex flex-col items-center pt-4"
             >
               <div className="w-20 h-20 rounded-full flex items-center justify-center mb-6 shadow-[0_0_30px_rgba(0,0,0,0.5)] bg-mecura-neon/10 border border-mecura-neon/20">
-                 <CreditCard className="w-10 h-10 text-mecura-neon" />
+                <CreditCard className="w-10 h-10 text-mecura-neon" />
               </div>
 
               <h2 className="text-2xl font-bold text-center text-white mb-2 tracking-tight">Checkout Mercado Pago</h2>
-              <p className="text-[#8A8A9E] text-center text-[15px] mb-6 max-w-[340px] font-light">
-                Clique no botão abaixo para abrir a página de pagamento seguro do Mercado Pago.
+              <p className="text-[#8A8A9E] text-center text-sm mb-6 max-w-[340px]">
+                Clique no botão abaixo para abrir a página de pagamento seguro do Mercado Pago ({formatBRL(finalPrice)}).
               </p>
 
-              {/* Botão de Link Direto (Imune a Bloqueadores de Popup no Mobile) */}
               <a
                 href={cardUrl || '#'}
                 target="_blank"
@@ -846,996 +1069,590 @@ export function CheckoutScreen() {
                   <ShieldCheck className="w-5 h-5 text-mecura-neon shrink-0" />
                   <span className="text-white font-bold text-sm">Ambiente 100% Criptografado</span>
                 </div>
-                <p className="text-[#8A8A9E] text-xs leading-relaxed mb-3">
-                  Pague com Visa, Mastercard, Elo, Hipercard ou Amex em até {selectedOffer === 'basic' ? '3x' : '5x'} com proteção Mercado Pago.
+                <p className="text-[#8A8A9E] text-xs leading-relaxed">
+                  Pague com Visa, Mastercard, Elo, Hipercard ou Amex em até {maxInstallments}x com proteção Mercado Pago.
                 </p>
-                <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-[11px] text-amber-200/90 leading-relaxed">
-                  <strong className="text-amber-400 block mb-0.5">⚠️ Regra de Segurança do Mercado Pago:</strong>
-                  O Mercado Pago proíbe compras onde o pagador usa o mesmo titular/CPF da conta recebedora (autofinanciamento). Caso esteja testando com seu próprio cartão, utilize uma aba anônima e outro CPF/cartão, ou libere o acesso diretamente pelo botão abaixo.
-                </div>
               </div>
 
               <div className="flex items-center gap-3 py-3 bg-mecura-neon/5 px-5 rounded-full border border-mecura-neon/10">
                 <div className="w-2.5 h-2.5 bg-mecura-neon rounded-full animate-pulse shadow-[0_0_10px_#A6FF00]" />
-                <span className="text-mecura-neon text-xs font-bold tracking-widest uppercase">Aguardando pagamento...</span>
+                <span className="text-mecura-neon text-xs font-bold tracking-widest uppercase">
+                  Aguardando pagamento...
+                </span>
               </div>
 
-              <button 
+              <button
+                type="button"
                 onClick={() => setCardUrl(null)}
-                className="mt-6 text-[#8A8A9E] text-sm font-medium hover:text-white transition-colors underline decoration-white/20 underline-offset-4"
+                className="mt-6 text-[#8A8A9E] text-sm font-medium hover:text-white transition-colors underline decoration-white/20 underline-offset-4 cursor-pointer"
               >
                 Escolher outro pagamento
               </button>
             </motion.div>
-          ) : step === 'discount' ? (
-            <motion.div 
-              key="discount"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              className="flex flex-col items-center text-center pt-4"
-            >
-              {/* Top Badge Icon */}
-              <div className="w-24 h-24 rounded-full flex items-center justify-center mb-6 relative bg-mecura-neon/10 shadow-[0_0_45px_rgba(166,255,0,0.2)] border border-mecura-neon/30">
-                <Percent className="w-11 h-11 text-mecura-neon" strokeWidth={2.5} />
-              </div>
-              
-              <h2 className="text-[32px] sm:text-[34px] font-serif font-bold mb-8 leading-[1.15] text-white tracking-tight">
-                {userName || 'Olá'}, hoje<br />
-                você tem um <span className="italic font-light">desconto</span><br />
-                especial:
-              </h2>
-
-              {/* Offer Card 49,90 */}
-              <div className="w-full bg-gradient-to-br from-[#12121A] to-[#0A0A0F] rounded-[36px] p-7 sm:p-8 border border-white/5 relative overflow-hidden shadow-2xl">
-                <div className="absolute top-0 right-0 w-44 h-44 bg-mecura-neon/10 blur-[60px] rounded-full pointer-events-none" />
-                
-                <div className="flex items-center justify-between mb-3 relative z-10">
-                  <span className="text-[#8A8A9E] text-lg line-through decoration-[#8A8A9E]/60 font-medium">De: R$ 380</span>
-                  <span className="bg-mecura-neon/15 border border-mecura-neon/30 text-mecura-neon text-[11px] font-black uppercase tracking-wider px-3 py-1 rounded-full">
-                    87% OFF HOJE
-                  </span>
-                </div>
-
-                <div className="text-[68px] sm:text-[76px] font-black text-mecura-neon mb-2 tracking-tighter drop-shadow-[0_0_25px_rgba(166,255,0,0.25)] relative z-10 leading-none">
-                  R$ 49<span className="text-[38px] sm:text-[42px]">,90</span>
-                </div>
-                
-                <p className="text-[#8A8A9E] text-xs font-medium mb-8 relative z-10 text-left">
-                  Ou em até 3x no cartão de crédito • Acesso imediato
-                </p>
-
-                <div className="space-y-4 text-left relative z-10 border-t border-white/5 pt-6">
-                  <div className="flex items-start gap-3.5">
-                    <div className="w-7 h-7 rounded-full bg-mecura-neon/10 flex items-center justify-center shrink-0 mt-0.5">
-                      <CheckCircle2 className="w-4 h-4 text-mecura-neon" />
-                    </div>
-                    <div>
-                      <p className="text-white text-[15px] font-semibold leading-snug">Não precisa agendar!</p>
-                      <p className="text-[#8A8A9E] text-[13px] leading-relaxed">O médico regulador já está on-line para te atender agora.</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-start gap-3.5">
-                    <div className="w-7 h-7 rounded-full bg-mecura-neon/10 flex items-center justify-center shrink-0 mt-0.5">
-                      <ShieldCheck className="w-4 h-4 text-mecura-neon" />
-                    </div>
-                    <div>
-                      <p className="text-white text-[15px] font-semibold leading-snug">Avaliação clínica individualizada</p>
-                      <p className="text-[#8A8A9E] text-[13px] leading-relaxed">Ele vai avaliar seu histórico clínico, sintomas e indicar a melhor conduta.</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-start gap-3.5">
-                    <div className="w-7 h-7 rounded-full bg-mecura-neon/10 flex items-center justify-center shrink-0 mt-0.5">
-                      <FileText className="w-4 h-4 text-mecura-neon" />
-                    </div>
-                    <div>
-                      <p className="text-white text-[15px] font-semibold leading-snug">Receita Digital Oficial ICP-Brasil</p>
-                      <p className="text-[#8A8A9E] text-[13px] leading-relaxed">Prescrição médica válida nacionalmente para farmácias e importadoras.</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-start gap-3.5">
-                    <div className="w-7 h-7 rounded-full bg-mecura-neon/10 flex items-center justify-center shrink-0 mt-0.5">
-                      <Zap className="w-4 h-4 text-mecura-neon" />
-                    </div>
-                    <div>
-                      <p className="text-white text-[15px] font-semibold leading-snug">Protocolo terapêutico inicial</p>
-                      <p className="text-[#8A8A9E] text-[13px] leading-relaxed">Instruções claras de miligramagem e introdução segura de fitocanabinoides.</p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Assurance note */}
-                <div className="mt-7 pt-4 border-t border-white/5 flex items-center justify-center gap-2 text-[#8A8A9E] text-xs">
-                  <BadgeCheck className="w-4 h-4 text-mecura-neon" />
-                  <span>Emissão conforme normas do CFM e Anvisa</span>
-                </div>
-              </div>
-            </motion.div>
-          ) : step === 'evolution' ? (
-            /* STEP 2: TELA DE EVOLUÇÃO / UPGRADE (ENQUADRAMENTO UNIFORME, CENTRALIZADO E HARMONIOSO) */
-            <motion.div 
-              key="evolution"
-              initial={{ opacity: 0, y: 15 }}
+          ) : step === 'services' ? (
+            <motion.div
+              key="services"
+              initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -15 }}
-              transition={{ duration: 0.35 }}
-              className="flex flex-col items-center pt-1 w-full max-w-lg mx-auto"
+              exit={{ opacity: 0, y: -12 }}
+              className="flex flex-col pt-2"
             >
-              {/* Badge Top Header */}
-              <motion.div 
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-mecura-neon/10 border border-mecura-neon/30 mb-3 shadow-[0_0_20px_rgba(166,255,0,0.15)]"
-              >
-                <Scale className="w-3.5 h-3.5 text-mecura-neon" />
-                <span className="text-[10px] sm:text-[11px] font-black text-mecura-neon uppercase tracking-wider">
-                  Dossiê Pericial & Salvo-Conduto
-                </span>
-              </motion.div>
-
-              {/* Título Principal Centralizado e Uniforme */}
-              <h2 className="text-[22px] sm:text-[26px] font-bold text-center mb-2 leading-tight text-white tracking-tight px-2">
-                {userName || 'Lucas'}, garanta <span className="text-transparent bg-clip-text bg-gradient-to-r from-mecura-neon via-white to-mecura-neon">80% do caminho</span><br />
-                para o seu Salvo-Conduto (HC)
-              </h2>
-
-              <p className="text-[#9A9AB5] text-center text-[12px] sm:text-[13px] mb-4 max-w-[360px] leading-relaxed px-2">
-                Para plantar ou transportar cannabis legalmente sem risco de apreensão policial, a Justiça exige <strong className="text-white">Laudo Pericial Circunstanciado</strong> e <strong className="text-white">Relatório Evolutivo</strong>. No VIP, todo o dossiê já está incluso!
-              </p>
-
-              {/* RÉGUA VISUAL DE 80% DO HABEAS CORPUS / SALVO-CONDUTO */}
-              <motion.div 
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.4, delay: 0.1 }}
-                className="w-full bg-gradient-to-br from-[#12190E] via-[#0E130B] to-[#0A0E08] border border-mecura-neon/30 rounded-[22px] p-4 mb-4 relative overflow-hidden shadow-[0_0_25px_rgba(166,255,0,0.1)]"
-              >
-                <div className="absolute -top-10 -right-10 w-32 h-32 bg-mecura-neon/15 blur-[40px] rounded-full pointer-events-none" />
-
-                <div className="flex items-center justify-between gap-2 mb-2 relative z-10">
-                  <div className="flex items-center gap-1.5">
-                    <Gavel className="w-4 h-4 text-mecura-neon" />
-                    <span className="text-[11px] font-black text-white uppercase tracking-wider">
-                      Caminho do Salvo-Conduto
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-black text-black bg-mecura-neon px-2.5 py-0.5 rounded-full shadow-sm">
-                    80% Pronto no VIP
-                  </span>
-                </div>
-
-                {/* Animated Progress Bar */}
-                <div className="w-full h-2.5 bg-black/80 rounded-full overflow-hidden p-0.5 border border-white/10 mb-2.5 relative z-10">
-                  <motion.div 
-                    initial={{ width: 0 }}
-                    animate={{ width: "80%" }}
-                    transition={{ duration: 1, delay: 0.2, ease: "easeOut" }}
-                    className="h-full bg-gradient-to-r from-mecura-neon via-[#D5FF66] to-mecura-neon rounded-full shadow-[0_0_12px_rgba(166,255,0,0.8)]"
-                  />
-                </div>
-
-                {/* 3 Passos Uniformes */}
-                <div className="grid grid-cols-3 gap-1.5 text-[10px] sm:text-[11px] text-center relative z-10">
-                  <div className="bg-white/5 rounded-xl p-2 border border-white/5 flex flex-col items-center justify-center">
-                    <span className="text-mecura-neon font-black mb-0.5">Passo 1</span>
-                    <span className="text-white font-medium leading-tight">Laudo Pericial Inicial</span>
-                  </div>
-                  <div className="bg-white/5 rounded-xl p-2 border border-white/5 flex flex-col items-center justify-center">
-                    <span className="text-mecura-neon font-black mb-0.5">Passo 2</span>
-                    <span className="text-white font-medium leading-tight">Relatório 90d</span>
-                  </div>
-                  <div className="bg-white/5 rounded-xl p-2 border border-white/5 flex flex-col items-center justify-center">
-                    <span className="text-[#8A8A9E] font-semibold mb-0.5">Passo 3</span>
-                    <span className="text-[#8A8A9E] font-medium leading-tight">HC Concedido</span>
-                  </div>
-                </div>
-
-                <div className="mt-2.5 pt-2 border-t border-white/5 flex items-center justify-center gap-1.5 text-[11px] text-[#9A9AB5] text-center relative z-10">
-                  <FileCheck className="w-3.5 h-3.5 text-mecura-neon shrink-0" />
-                  <span>Economia de até R$ 1.500 em perícias médicas avulsas.</span>
-                </div>
-              </motion.div>
-
-              {/* TABS SEGMENTADAS DOS 4 PLANOS (GRID RESPONSIVA 2x2 ou 4 colunas) */}
-              <div className="w-full grid grid-cols-2 sm:grid-cols-4 gap-2 bg-[#0F0F17] p-1.5 rounded-2xl border border-white/10 mb-4">
-                {/* Tab 1: Completo 360° (Médico + Psicólogo) */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEvolutionTab('complete');
-                    setSelectedOffer('complete');
-                  }}
-                  className={`relative py-2 px-1.5 rounded-xl text-center flex flex-col items-center justify-center transition-all ${
-                    evolutionTab === 'complete' ? 'text-black' : 'text-[#8A8A9E] hover:text-white'
-                  }`}
-                >
-                  {evolutionTab === 'complete' && (
-                    <motion.div
-                      layoutId="activeEvolutionPill"
-                      className="absolute inset-0 bg-mecura-neon rounded-xl shadow-[0_0_20px_rgba(166,255,0,0.3)]"
-                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                    />
-                  )}
-                  <div className="relative z-10 flex flex-col items-center w-full">
-                    <span className={`text-[9px] uppercase tracking-wider font-black px-1.5 py-0.5 rounded-full mb-0.5 ${
-                      evolutionTab === 'complete' ? 'bg-black/20 text-black' : 'bg-mecura-neon/15 text-mecura-neon'
-                    }`}>
-                      ⭐ Mais Completo
-                    </span>
-                    <span className="text-[11px] sm:text-xs font-bold flex items-center gap-1 truncate max-w-full">
-                      <Sparkles className="w-3 h-3 fill-current shrink-0" />
-                      Médico + Psico
-                    </span>
-                    <span className="text-[11px] font-black mt-0.5">
-                      R$ 387,00
-                    </span>
-                  </div>
-                </button>
-
-                {/* Tab 2: VIP Médico (R$ 249,90) */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEvolutionTab('vip');
-                    setSelectedOffer('premium');
-                  }}
-                  className={`relative py-2 px-1.5 rounded-xl text-center flex flex-col items-center justify-center transition-all ${
-                    evolutionTab === 'vip' ? 'text-black' : 'text-[#8A8A9E] hover:text-white'
-                  }`}
-                >
-                  {evolutionTab === 'vip' && (
-                    <motion.div
-                      layoutId="activeEvolutionPill"
-                      className="absolute inset-0 bg-amber-400 rounded-xl shadow-[0_0_20px_rgba(251,191,36,0.3)]"
-                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                    />
-                  )}
-                  <div className="relative z-10 flex flex-col items-center w-full">
-                    <span className={`text-[9px] uppercase tracking-wider font-black px-1.5 py-0.5 rounded-full mb-0.5 ${
-                      evolutionTab === 'vip' ? 'bg-black/20 text-black' : 'bg-amber-400/15 text-amber-300'
-                    }`}>
-                      ⚖️ Laudo HC
-                    </span>
-                    <span className="text-[11px] sm:text-xs font-bold flex items-center gap-1 truncate max-w-full">
-                      <Crown className="w-3 h-3 fill-current shrink-0" />
-                      VIP Médico
-                    </span>
-                    <span className="text-[11px] font-black mt-0.5">
-                      R$ 249,90
-                    </span>
-                  </div>
-                </button>
-
-                {/* Tab 3: Psicólogo Avulso (R$ 150,00) */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEvolutionTab('psychologist');
-                    setSelectedOffer('psychologist');
-                  }}
-                  className={`relative py-2 px-1.5 rounded-xl text-center flex flex-col items-center justify-center transition-all ${
-                    evolutionTab === 'psychologist' ? 'text-black' : 'text-[#8A8A9E] hover:text-white'
-                  }`}
-                >
-                  {evolutionTab === 'psychologist' && (
-                    <motion.div
-                      layoutId="activeEvolutionPill"
-                      className="absolute inset-0 bg-purple-400 rounded-xl shadow-[0_0_20px_rgba(192,132,252,0.3)]"
-                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                    />
-                  )}
-                  <div className="relative z-10 flex flex-col items-center w-full">
-                    <span className={`text-[9px] uppercase tracking-wider font-black px-1.5 py-0.5 rounded-full mb-0.5 ${
-                      evolutionTab === 'psychologist' ? 'bg-black/20 text-black' : 'bg-purple-500/15 text-purple-300'
-                    }`}>
-                      🧠 Saúde Mental
-                    </span>
-                    <span className="text-[11px] sm:text-xs font-bold flex items-center gap-1 truncate max-w-full">
-                      <Brain className="w-3 h-3 shrink-0" />
-                      Psicólogo + Laudo
-                    </span>
-                    <span className="text-[11px] font-black mt-0.5">
-                      R$ 150,00
-                    </span>
-                  </div>
-                </button>
-
-                {/* Tab 4: Consulta Essencial (R$ 49,90) */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEvolutionTab('basic');
-                    setSelectedOffer('basic');
-                  }}
-                  className={`relative py-2 px-1.5 rounded-xl text-center flex flex-col items-center justify-center transition-all ${
-                    evolutionTab === 'basic' ? 'text-white' : 'text-[#8A8A9E] hover:text-white'
-                  }`}
-                >
-                  {evolutionTab === 'basic' && (
-                    <motion.div
-                      layoutId="activeEvolutionPill"
-                      className="absolute inset-0 bg-white/10 rounded-xl"
-                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                    />
-                  )}
-                  <div className="relative z-10 flex flex-col items-center w-full">
-                    <span className="text-[9px] uppercase tracking-wider font-semibold px-1.5 py-0.5 rounded-full mb-0.5 bg-white/5 text-[#8A8A9E]">
-                      🌱 Entrada
-                    </span>
-                    <span className="text-[11px] sm:text-xs font-bold truncate max-w-full">
-                      Essencial Chat
-                    </span>
-                    <span className="text-[11px] font-semibold mt-0.5">
-                      R$ 49,90
-                    </span>
-                  </div>
-                </button>
+              {/* Title */}
+              <div className="text-center mb-5">
+                <p className="text-[11px] font-bold text-mecura-neon uppercase tracking-[0.2em] mb-1.5">
+                  Atendimento Sob Medida
+                </p>
+                <h2 className="text-2xl sm:text-3xl font-serif font-bold text-white leading-tight tracking-tight">
+                  {userName ? `${userName}, selecione` : 'Selecione'} os Serviços
+                </h2>
+                <p className="text-[#9A9AB5] text-xs sm:text-sm mt-1.5 max-w-md mx-auto leading-relaxed">
+                  Sem pacotes obrigatórios. Escolha apenas os atendimentos e laudos individuais que você precisa — o valor total é somado automaticamente.
+                </p>
               </div>
 
-              {/* CONTEÚDO DAS ABAS (COM ANIMAÇÃO SUAVE) */}
-              <AnimatePresence mode="wait">
-                {evolutionTab === 'complete' ? (
-                  /* ABA 1: COMPLETO 360° (MÉDICO + PSICÓLOGO) - R$ 387,00 */
-                  <motion.div 
-                    key="tab-complete"
-                    initial={{ opacity: 0, scale: 0.98 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.98 }}
-                    transition={{ duration: 0.2 }}
-                    className="w-full bg-gradient-to-br from-[#161D1A] via-[#10151E] to-[#0A0D14] rounded-[24px] p-4 sm:p-5 border-2 border-mecura-neon/60 relative overflow-hidden shadow-[0_0_30px_rgba(166,255,0,0.18)]"
-                  >
-                    <div className="absolute top-0 right-0 w-44 h-44 bg-mecura-neon/15 blur-[55px] rounded-full pointer-events-none" />
-                    <div className="absolute bottom-0 left-0 w-36 h-36 bg-purple-500/10 blur-[50px] rounded-full pointer-events-none" />
+              {/* Category Filter Tabs */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-4 no-scrollbar">
+                <button
+                  type="button"
+                  onClick={() => setActiveCategory('all')}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold border whitespace-nowrap transition-all cursor-pointer ${
+                    activeCategory === 'all'
+                      ? 'bg-mecura-neon text-black border-mecura-neon shadow-[0_0_16px_rgba(166,255,0,0.25)]'
+                      : 'bg-[#12121A] text-[#A1A1AA] border-white/10 hover:border-white/20 hover:text-white'
+                  }`}
+                >
+                  Todos ({INDIVIDUAL_SERVICES.length})
+                </button>
+                {SERVICE_CATEGORIES.map((cat) => {
+                  const countInCat = INDIVIDUAL_SERVICES.filter((s) => s.category === cat.id).length;
+                  const selectedInCat = selectedServices.filter((s) => s.category === cat.id).length;
+                  const isActive = activeCategory === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setActiveCategory(cat.id)}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-bold border whitespace-nowrap flex items-center gap-1.5 transition-all cursor-pointer ${
+                        isActive
+                          ? 'bg-white text-black border-white'
+                          : 'bg-[#12121A] text-[#A1A1AA] border-white/10 hover:border-white/20 hover:text-white'
+                      }`}
+                    >
+                      {CATEGORY_ICON[cat.id]}
+                      <span>{cat.label.split(' ')[0]}</span>
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded-md ${isActive ? 'bg-black/15 text-black' : 'bg-white/10 text-white/80'}`}>
+                        {selectedInCat > 0 ? `${selectedInCat}/${countInCat}` : countInCat}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
 
-                    {/* Header Centralizado */}
-                    <div className="text-center mb-3.5 relative z-10">
-                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-mecura-neon/15 border border-mecura-neon/30 text-mecura-neon text-[10px] font-black uppercase tracking-wider mb-2">
-                        <Sparkles className="w-3 h-3 fill-mecura-neon" />
-                        ⭐ O Mais Completo • Dossiê Blindado HC
-                      </div>
-                      <h3 className="text-lg sm:text-xl font-bold text-white flex items-center justify-center gap-2">
-                        Plano Completo 360°
-                        <Sparkles className="w-4 h-4 text-mecura-neon fill-mecura-neon" />
-                      </h3>
-                      <p className="text-[#9A9AB5] text-xs mt-0.5">
-                        Médico (Vídeo 45 min) + Psicólogo Clínico + Dossiê Duplo HC
-                      </p>
-                    </div>
+              {/* Services List */}
+              <div className="space-y-4">
+                {visibleServices.map((service) => {
+                  const isSelected = selectedServiceIds.includes(service.id);
+                  const isExpanded = Boolean(expandedServiceIds[service.id]);
+                  const hasPsicomotorSelected = selectedServiceIds.includes('consulta_psicomotor');
+                  const accent = CATEGORY_ACCENT[service.category];
+                  return (
+                    <div
+                      key={service.id}
+                      onClick={() => toggleService(service.id)}
+                      role="checkbox"
+                      aria-checked={isSelected}
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          toggleService(service.id);
+                        }
+                      }}
+                      className={`w-full rounded-[24px] p-4 sm:p-5 border transition-all cursor-pointer select-none ${
+                        isSelected
+                          ? `${accent.activeBg} ${accent.border} shadow-[0_0_24px_rgba(0,0,0,0.45)]`
+                          : 'bg-[#0E0E15] border-white/10 hover:border-white/25'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3.5">
+                        {/* Checkbox Circle */}
+                        <div
+                          className={`mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-all ${
+                            isSelected ? accent.checkBg : 'border-white/25 bg-black/50'
+                          }`}
+                        >
+                          {isSelected && <Check className="w-4 h-4 stroke-[3]" />}
+                        </div>
 
-                    {/* Especialistas Inclusos no Completo */}
-                    <div className="grid grid-cols-2 gap-2 mb-3.5 relative z-10">
-                      <div className="bg-black/50 border border-mecura-neon/25 rounded-2xl p-2.5 flex items-center gap-2.5">
-                        <div className="w-10 h-10 rounded-xl overflow-hidden border border-mecura-neon/40 shrink-0 bg-[#0A0A0F]">
-                          <img src="/doctor-avatar.png" alt="Dr. Guilherme" className="w-full h-full object-cover" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-white text-xs font-bold truncate">Dr. Guilherme</p>
-                          <span className="text-[9px] text-mecura-neon font-black block">CRM/MT 17259</span>
-                        </div>
-                      </div>
-                      <div className="bg-black/50 border border-purple-500/25 rounded-2xl p-2.5 flex items-center gap-2.5">
-                        <div className="w-10 h-10 rounded-xl overflow-hidden border border-purple-400/40 shrink-0 bg-[#0A0A0F]">
-                          <img src="/pscologo.jpeg" alt="Marco Antônio Boastik" className="w-full h-full object-cover" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-white text-xs font-bold truncate">Marco Antônio</p>
-                          <span className="text-[9px] text-purple-300 font-black block">CRP 08/49215</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Box de Preço */}
-                    <div className="py-2.5 px-3.5 rounded-2xl bg-black/70 border border-mecura-neon/30 flex items-center justify-between mb-4 relative z-10">
-                      <div className="text-left">
-                        <span className="text-[10px] text-[#8A8A9E] line-through block">De R$ 1.650,00</span>
-                        <span className="text-[11px] text-mecura-neon font-black uppercase tracking-wider">
-                          Economize R$ 1.263
-                        </span>
-                      </div>
-                      <div className="text-right">
-                        <div className="text-2xl sm:text-[26px] font-black text-white leading-none tracking-tight">
-                          R$ 387<span className="text-base text-mecura-neon">,00</span>
-                        </div>
-                        <span className="text-[10px] text-[#9A9AB5] block mt-0.5">
-                          ou 6x de R$ 64,50 no cartão / Pix
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Lista Uniforme e Alinhada de Benefícios */}
-                    <div className="space-y-2.5 relative z-10 border-t border-white/10 pt-3">
-                      <div className="flex items-start gap-3 bg-mecura-neon/5 p-3 rounded-2xl border border-mecura-neon/20">
-                        <div className="w-8 h-8 rounded-xl bg-mecura-neon/20 flex items-center justify-center shrink-0 mt-0.5 border border-mecura-neon/40">
-                          <Scale className="w-4 h-4 text-mecura-neon" />
-                        </div>
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between gap-1">
-                            <p className="text-white text-[13px] sm:text-[14px] font-bold leading-tight">
-                              Laudo Pericial Médico p/ Habeas Corpus
-                            </p>
-                            <span className="text-[9px] bg-mecura-neon text-black font-black px-1.5 py-0.2 rounded uppercase shrink-0">
-                              HC
-                            </span>
+                          {/* Top Row: Category Badge & Price */}
+                          <div className="flex items-start justify-between gap-3 mb-2">
+                            <div className="min-w-0">
+                              <span
+                                className={`inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md border mb-1.5 ${accent.badge}`}
+                              >
+                                {CATEGORY_ICON[service.category]}
+                                <span>{service.categoryLabel}</span>
+                              </span>
+                              <h3 className="text-[15px] sm:text-base font-bold text-white leading-snug">
+                                {service.name}
+                              </h3>
+                              <p className="text-xs text-[#B4B4C7] mt-0.5 leading-snug">{service.subtitle}</p>
+                            </div>
+
+                            <div className="text-right shrink-0">
+                              <div className={`text-xl sm:text-2xl font-black leading-none tracking-tight ${isSelected ? accent.text : 'text-white'}`}>
+                                {formatBRL(getEffectiveServicePrice(service.id, selectedServiceIds))}
+                              </div>
+                              <span className="text-[10px] text-[#8A8A9E] block mt-1">
+                                {service.id === 'consulta_psicomotor' && selectedServiceIds.includes('consulta_evolutivo')
+                                  ? 'Adicional à Consulta'
+                                  : service.priceNote || 'Valor individual'}
+                              </span>
+                            </div>
                           </div>
-                          <p className="text-[#9A9AB5] text-[11px] sm:text-[12px] leading-relaxed mt-1">
-                            Fundamentação com CID, histórico de refratariedade e justificativa indispensável exigida pelos juízes.
-                          </p>
-                        </div>
-                      </div>
 
-                      <div className="flex items-start gap-3 bg-purple-500/10 p-3 rounded-2xl border border-purple-500/25">
-                        <div className="w-8 h-8 rounded-xl bg-purple-500/20 flex items-center justify-center shrink-0 mt-0.5 border border-purple-400/40">
-                          <Brain className="w-4 h-4 text-purple-300" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between gap-1">
-                            <p className="text-white text-[13px] sm:text-[14px] font-bold leading-tight">
-                              Consulta e Laudo com Psicólogo Marco Antônio (CRP 08/49215)
-                            </p>
-                            <span className="text-[9px] bg-purple-500 text-white font-black px-1.5 py-0.2 rounded uppercase shrink-0">
-                              PSICO
-                            </span>
+                          {/* Rich Feature Tags */}
+                          {service.badges && service.badges.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 mt-2 mb-1">
+                              {service.badges.map((badge, bIdx) => (
+                                <span
+                                  key={bIdx}
+                                  className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                                    isSelected
+                                      ? 'bg-white/10 text-white border-white/15'
+                                      : 'bg-white/[0.04] text-[#C8C8DA] border-white/10'
+                                  }`}
+                                >
+                                  <Sparkles className={`w-2.5 h-2.5 ${accent.text}`} />
+                                  {badge}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+
+                          {/* Highlights */}
+                          <div className="space-y-1.5 mt-3 pt-3 border-t border-white/5">
+                            {service.highlights.map((hl, idx) => (
+                              <div key={idx} className="flex items-start gap-2 text-xs text-[#D6D6E4]">
+                                <Check className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${accent.text}`} />
+                                <span className="leading-snug">{hl}</span>
+                              </div>
+                            ))}
                           </div>
-                          <p className="text-[#9A9AB5] text-[11px] sm:text-[12px] leading-relaxed mt-1">
-                            Avaliação detalhada de saúde mental, anamnese e emissão de laudo psicológico clínico oficial.
-                          </p>
-                        </div>
-                      </div>
 
-                      <div className="flex items-start gap-3 bg-white/[0.03] p-3 rounded-2xl border border-white/5">
-                        <div className="w-8 h-8 rounded-xl bg-mecura-neon/15 flex items-center justify-center shrink-0 mt-0.5 border border-mecura-neon/30">
-                          <Video className="w-4 h-4 text-mecura-neon" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-white text-[13px] sm:text-[14px] font-bold leading-tight">
-                            Consulta Exclusiva por Vídeo (45 min)
-                          </p>
-                          <p className="text-[#9A9AB5] text-[11px] sm:text-[12px] leading-relaxed mt-1">
-                            Atendimento aprofundado com o Dr. Guilherme para avaliar com calma e empatia todo seu histórico clínico.
-                          </p>
-                        </div>
-                      </div>
+                          {/* Inline Laudo Psicomotor (+ R$ 80,00) Toggle inside Consulta + Laudo Evolutivo (R$ 100,00) */}
+                          {service.id === 'consulta_evolutivo' && (
+                            <div
+                              onClick={togglePsicomotorAddon}
+                              role="button"
+                              tabIndex={0}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  togglePsicomotorAddon(e as unknown as React.MouseEvent);
+                                }
+                              }}
+                              className={`mt-3.5 p-3 rounded-xl border transition-all flex items-start justify-between gap-2.5 cursor-pointer ${
+                                hasPsicomotorSelected
+                                  ? 'bg-mecura-neon/15 border-mecura-neon/50 shadow-[0_0_16px_rgba(166,255,0,0.12)]'
+                                  : 'bg-black/45 border-dashed border-mecura-neon/35 hover:border-mecura-neon/60 hover:bg-mecura-neon/5'
+                              }`}
+                            >
+                              <div className="flex items-start gap-2.5 min-w-0">
+                                <div
+                                  className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-all ${
+                                    hasPsicomotorSelected
+                                      ? 'bg-mecura-neon border-mecura-neon text-black'
+                                      : 'border-mecura-neon/50 bg-black/60 text-mecura-neon'
+                                  }`}
+                                >
+                                  {hasPsicomotorSelected ? (
+                                    <Check className="w-3.5 h-3.5 stroke-[3]" />
+                                  ) : (
+                                    <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                                  )}
+                                </div>
+                                <div className="min-w-0">
+                                  <span className="text-xs font-extrabold text-white block leading-tight">
+                                    Incluir Laudo Psicomotor
+                                  </span>
+                                  <span className="text-[10px] text-[#B4B4C7] block mt-0.5 leading-snug">
+                                    {hasPsicomotorSelected
+                                      ? 'Incluído no atendimento · Total combinado: R$ 180,00 (com Retorno + ANVISA)'
+                                      : 'Adicione avaliação e laudo psicomotor neste atendimento'}
+                                  </span>
+                                </div>
+                              </div>
+                              <span
+                                className={`text-xs font-black whitespace-nowrap px-2 py-1 rounded-lg shrink-0 ${
+                                  hasPsicomotorSelected
+                                    ? 'bg-mecura-neon text-black'
+                                    : 'bg-mecura-neon/15 text-mecura-neon border border-mecura-neon/30'
+                                }`}
+                              >
+                                + R$ 80,00
+                              </span>
+                            </div>
+                          )}
 
-                      <div className="flex items-start gap-3 bg-white/[0.03] p-3 rounded-2xl border border-white/5">
-                        <div className="w-8 h-8 rounded-xl bg-mecura-neon/15 flex items-center justify-center shrink-0 mt-0.5 border border-mecura-neon/30">
-                          <Clock className="w-4 h-4 text-mecura-neon" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-white text-[13px] sm:text-[14px] font-bold leading-tight">
-                            Consulta de Retorno + Relatório Evolutivo Duplo
-                          </p>
-                          <p className="text-[#9A9AB5] text-[11px] sm:text-[12px] leading-relaxed mt-1">
-                            Acompanhamento médico e psicológico contínuo aos 90 dias com relatórios oficiais gratuitos inclusos.
-                          </p>
-                        </div>
-                      </div>
+                          {/* Expandable Complementary Information Toggle */}
+                          {((service.complementarySections && service.complementarySections.length > 0) || service.returnPolicy) && (
+                            <div className="mt-3 pt-2.5 border-t border-white/5">
+                              <button
+                                type="button"
+                                onClick={(e) => toggleExpandedService(service.id, e)}
+                                aria-expanded={isExpanded}
+                                className="w-full flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/10 text-left transition-colors cursor-pointer"
+                              >
+                                <span className={`text-[11px] font-bold flex items-center gap-1.5 ${isExpanded ? accent.text : 'text-white/90'}`}>
+                                  <Info className={`w-3.5 h-3.5 shrink-0 ${accent.text}`} />
+                                  <span>
+                                    {isExpanded
+                                      ? 'Ocultar informações complementares'
+                                      : 'Ver todas as informações complementares'}
+                                  </span>
+                                </span>
+                                <ChevronDown
+                                  className={`w-4 h-4 shrink-0 transition-transform duration-200 ${accent.text} ${
+                                    isExpanded ? 'rotate-180' : ''
+                                  }`}
+                                />
+                              </button>
 
-                      <div className="flex items-start gap-3 bg-white/[0.03] p-3 rounded-2xl border border-white/5">
-                        <div className="w-8 h-8 rounded-xl bg-mecura-neon/15 flex items-center justify-center shrink-0 mt-0.5 border border-mecura-neon/30">
-                          <ShieldCheck className="w-4 h-4 text-mecura-neon" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-white text-[13px] sm:text-[14px] font-bold leading-tight">
-                            Receita Digital ICP-Brasil + Laudo Psicomotor
-                          </p>
-                          <p className="text-[#9A9AB5] text-[11px] sm:text-[12px] leading-relaxed mt-1">
-                            Prescrição válida em todo o Brasil e resguardo para direção veicular e trabalho, com assessoria Anvisa.
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  </motion.div>
-                ) : evolutionTab === 'vip' ? (
-                  /* ABA 2: ACOMPANHAMENTO VIP COM LAUDOS DE HABEAS CORPUS (R$ 249,90) */
-                  <motion.div 
-                    key="tab-vip"
-                    initial={{ opacity: 0, scale: 0.98 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.98 }}
-                    transition={{ duration: 0.2 }}
-                    className="w-full bg-gradient-to-br from-[#14191C] via-[#0E1316] to-[#0A0D0F] rounded-[24px] p-4 sm:p-5 border-2 border-amber-400/50 relative overflow-hidden shadow-[0_0_25px_rgba(251,191,36,0.12)]"
-                  >
-                    <div className="absolute top-0 right-0 w-40 h-40 bg-amber-400/10 blur-[50px] rounded-full pointer-events-none" />
+                              <AnimatePresence initial={false}>
+                                {isExpanded && (
+                                  <motion.div
+                                    initial={{ opacity: 0, height: 0 }}
+                                    animate={{ opacity: 1, height: 'auto' }}
+                                    exit={{ opacity: 0, height: 0 }}
+                                    transition={{ duration: 0.2 }}
+                                    className="overflow-hidden"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <div className="mt-2.5 p-3.5 rounded-2xl bg-black/50 border border-white/10 space-y-3 text-left">
+                                      <p className="text-[11px] text-[#C6C6D8] leading-relaxed">
+                                        {service.description}
+                                      </p>
 
-                    {/* Header Centralizado */}
-                    <div className="text-center mb-3 relative z-10">
-                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[10px] font-black uppercase tracking-wider mb-2">
-                        <Scale className="w-3 h-3 text-amber-400" />
-                        Laudo Médico HC • Vídeo 45 min
-                      </div>
-                      <h3 className="text-lg sm:text-xl font-bold text-white flex items-center justify-center gap-2">
-                        Acompanhamento VIP (Médico)
-                        <Crown className="w-4 h-4 text-amber-400 fill-amber-400" />
-                      </h3>
-                      <p className="text-[#9A9AB5] text-xs mt-0.5">
-                        Vídeo de 45 min • Retorno em 90d incluso • Laudo Médico HC
-                      </p>
-                    </div>
+                                      {service.returnPolicy && (
+                                        <div className="p-2.5 rounded-xl bg-mecura-neon/10 border border-mecura-neon/25 flex items-start gap-2">
+                                          <RotateCcw className="w-3.5 h-3.5 text-mecura-neon shrink-0 mt-0.5" />
+                                          <p className="text-[11px] text-white/90 leading-snug">
+                                            <strong className="text-mecura-neon">Retorno & Acompanhamento: </strong>
+                                            {service.returnPolicy}
+                                          </p>
+                                        </div>
+                                      )}
 
-                    {/* Card do Especialista */}
-                    <div className="bg-black/50 border border-amber-400/30 rounded-2xl p-3 flex items-center gap-3 mb-4 relative z-10">
-                      <div className="w-12 h-12 rounded-xl overflow-hidden border-2 border-amber-400/50 shrink-0 bg-[#0A0A0F]">
-                        <img src="/doctor-avatar.png" alt="Dr. Guilherme" className="w-full h-full object-cover" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="text-white text-sm font-bold truncate">Dr. Guilherme T. Dias</p>
-                          <span className="text-[9px] bg-amber-400/20 text-amber-300 border border-amber-400/30 px-2 py-0.5 rounded-full font-black uppercase">
-                            CRM/MT 17259
-                          </span>
-                        </div>
-                        <p className="text-amber-300 text-xs font-medium mt-0.5">Médico Regulador & Prescritor Canabinoide</p>
-                      </div>
-                    </div>
+                                      {service.complementarySections?.map((section, sIdx) => (
+                                        <div key={sIdx} className="space-y-1.5">
+                                          <h4 className={`text-[10px] font-extrabold uppercase tracking-wider ${accent.text}`}>
+                                            {section.title}
+                                          </h4>
+                                          <ul className="space-y-1">
+                                            {section.items.map((itemText, iIdx) => (
+                                              <li key={iIdx} className="flex items-start gap-2 text-[11px] text-[#B8B8CC] leading-snug">
+                                                <CheckCircle2 className={`w-3 h-3 shrink-0 mt-0.5 ${accent.text}`} />
+                                                <span>{itemText}</span>
+                                              </li>
+                                            ))}
+                                          </ul>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </motion.div>
+                                )}
+                              </AnimatePresence>
+                            </div>
+                          )}
 
-                    {/* Box de Preço */}
-                    <div className="py-2.5 px-3.5 rounded-2xl bg-black/60 border border-amber-400/25 flex items-center justify-between mb-4 relative z-10">
-                      <div className="text-left">
-                        <span className="text-[10px] text-[#8A8A9E] line-through block">De R$ 1.300,00</span>
-                        <span className="text-[11px] text-amber-300 font-black uppercase tracking-wider">
-                          Economize R$ 1.050
-                        </span>
-                      </div>
-                      <div className="text-right">
-                        <div className="text-2xl sm:text-[26px] font-black text-white leading-none tracking-tight">
-                          R$ 249<span className="text-base text-amber-400">,90</span>
-                        </div>
-                        <span className="text-[10px] text-[#9A9AB5] block mt-0.5">
-                          ou 5x de R$ 49,98 no cartão / Pix
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Lista de Benefícios */}
-                    <div className="space-y-2.5 relative z-10 border-t border-white/10 pt-3">
-                      <div className="flex items-start gap-3 bg-amber-400/5 p-3 rounded-2xl border border-amber-400/20">
-                        <div className="w-8 h-8 rounded-xl bg-amber-400/20 flex items-center justify-center shrink-0 mt-0.5 border border-amber-400/40">
-                          <Scale className="w-4 h-4 text-amber-400" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between gap-1">
-                            <p className="text-white text-[13px] sm:text-[14px] font-bold leading-tight">
-                              Laudo Pericial Médico p/ Habeas Corpus
-                            </p>
-                            <span className="text-[9px] bg-amber-400 text-black font-black px-1.5 py-0.2 rounded uppercase shrink-0">
-                              HC
-                            </span>
+                          {/* Professional & Compliance Footer */}
+                          <div className="mt-3 pt-2.5 border-t border-white/5 flex items-center gap-2.5 text-[11px] text-[#8A8A9E]">
+                            <div className={`w-8 h-8 rounded-lg overflow-hidden border border-white/15 shrink-0 ${service.avatarBgClass || 'bg-[#0A0A0F]'}`}>
+                              <img
+                                src={service.avatarUrl}
+                                alt={service.professionalName}
+                                className={`w-full h-full ${service.avatarImgClass || 'object-cover object-top'}`}
+                              />
+                            </div>
+                            <div className="min-w-0">
+                              <span className="font-semibold text-white/90 block leading-tight truncate">
+                                {service.professionalName}
+                              </span>
+                              <span className="font-mono text-[10px] text-[#A1A1AA]">
+                                {service.professionalRole} • {service.councilRegistration}
+                              </span>
+                            </div>
                           </div>
-                          <p className="text-[#9A9AB5] text-[11px] sm:text-[12px] leading-relaxed mt-1">
-                            Fundamentação técnica com CID, histórico de refratariedade aos remédios comuns e justificativa indispensável.
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-start gap-3 bg-white/[0.03] p-3 rounded-2xl border border-white/5">
-                        <div className="w-8 h-8 rounded-xl bg-amber-400/15 flex items-center justify-center shrink-0 mt-0.5 border border-amber-400/30">
-                          <Video className="w-4 h-4 text-amber-400" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-white text-[13px] sm:text-[14px] font-bold leading-tight">
-                            Consulta Exclusiva por Vídeo (45 min)
-                          </p>
-                          <p className="text-[#9A9AB5] text-[11px] sm:text-[12px] leading-relaxed mt-1">
-                            Atendimento aprofundado olho no olho com Dr. Guilherme para avaliar seu histórico clínico com calma e empatia.
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-start gap-3 bg-white/[0.03] p-3 rounded-2xl border border-white/5">
-                        <div className="w-8 h-8 rounded-xl bg-amber-400/15 flex items-center justify-center shrink-0 mt-0.5 border border-amber-400/30">
-                          <Clock className="w-4 h-4 text-amber-400" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-white text-[13px] sm:text-[14px] font-bold leading-tight">
-                            Consulta de Retorno + Relatório Evolutivo
-                          </p>
-                          <p className="text-[#9A9AB5] text-[11px] sm:text-[12px] leading-relaxed mt-1">
-                            Acompanhamento em 90 dias com relatório evolutivo oficial 100% gratuito.
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-start gap-3 bg-white/[0.03] p-3 rounded-2xl border border-white/5">
-                        <div className="w-8 h-8 rounded-xl bg-amber-400/15 flex items-center justify-center shrink-0 mt-0.5 border border-amber-400/30">
-                          <ShieldCheck className="w-4 h-4 text-amber-400" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-white text-[13px] sm:text-[14px] font-bold leading-tight">
-                            Receita ICP-Brasil + Laudo Psicomotor
-                          </p>
-                          <p className="text-[#9A9AB5] text-[11px] sm:text-[12px] leading-relaxed mt-1">
-                            Resguardo técnico para direção veicular e trabalho, acompanhado de assessoria Anvisa.
+                          <p className="text-[10px] text-[#7D7D94] mt-1 leading-relaxed">
+                            {service.complianceNote}
                           </p>
                         </div>
                       </div>
                     </div>
+                  );
+                })}
+              </div>
 
-                    {/* Nota informativa sobre psicólogo */}
-                    <div className="mt-4 p-3 rounded-2xl bg-white/5 border border-white/10 text-xs text-[#9A9AB5] space-y-1">
-                      <div className="flex items-center gap-1.5 font-bold text-white">
-                        <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                        <span>Sem Psicólogo incluso</span>
-                      </div>
-                      <p className="text-[11px] leading-relaxed">
-                        Este plano mantém o atendimento com o médico sem o psicólogo. Se você busca o dossiê completo multidisciplinar com médico e psicólogo, escolha o <strong>Plano Completo por R$ 387,00</strong>.
-                      </p>
-                    </div>
-                  </motion.div>
-                ) : evolutionTab === 'psychologist' ? (
-                  /* ABA 3: CONSULTA COM PSICÓLOGO + LAUDO (R$ 150,00) */
-                  <motion.div 
-                    key="tab-psychologist"
-                    initial={{ opacity: 0, scale: 0.98 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.98 }}
-                    transition={{ duration: 0.2 }}
-                    className="w-full bg-gradient-to-br from-[#161220] via-[#100D18] to-[#0A0810] rounded-[24px] p-4 sm:p-5 border-2 border-purple-500/50 relative overflow-hidden shadow-[0_0_25px_rgba(168,85,247,0.15)]"
+              {/* Transparency & Council Reassurance */}
+              <div className="mt-5 p-4 rounded-2xl bg-[#111119] border border-white/10 text-left space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-bold text-white">
+                    <ShieldCheck className="w-4 h-4 text-mecura-neon shrink-0" />
+                    <span>Autonomia Profissional & Conformidade</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openLegalTab('conselhos')}
+                    className="text-[11px] font-bold text-mecura-neon hover:underline cursor-pointer"
                   >
-                    <div className="absolute top-0 right-0 w-40 h-40 bg-purple-500/15 blur-[50px] rounded-full pointer-events-none" />
-
-                    {/* Header Centralizado */}
-                    <div className="text-center mb-3 relative z-10">
-                      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-500/15 border border-purple-500/30 text-purple-300 text-[10px] font-black uppercase tracking-wider mb-2">
-                        <Brain className="w-3 h-3 text-purple-300" />
-                        Consulta Direta com Psicólogo • CRP 08/49215
-                      </div>
-                      <h3 className="text-lg sm:text-xl font-bold text-white flex items-center justify-center gap-2">
-                        Consulta + Laudo com Psicólogo
-                        <Brain className="w-4 h-4 text-purple-400" />
-                      </h3>
-                      <p className="text-[#9A9AB5] text-xs mt-0.5">
-                        Atendimento com Marco Antônio Boastik • Avaliação de Saúde Mental
-                      </p>
-                    </div>
-
-                    {/* Card do Especialista */}
-                    <div className="bg-black/50 border border-purple-500/30 rounded-2xl p-3 flex items-center gap-3 mb-4 relative z-10">
-                      <div className="w-12 h-12 rounded-xl overflow-hidden border-2 border-purple-400/50 shrink-0 bg-[#0A0A0F]">
-                        <img src="/pscologo.jpeg" alt="Marco Antônio Boastik" className="w-full h-full object-cover" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="text-white text-sm font-bold truncate">Marco Antônio Boastik</p>
-                          <span className="text-[9px] bg-purple-500/20 text-purple-300 border border-purple-500/30 px-2 py-0.5 rounded-full font-black uppercase">
-                            CRP 08/49215
-                          </span>
-                        </div>
-                        <p className="text-purple-300 text-xs font-medium mt-0.5">Psicólogo Clínico</p>
-                      </div>
-                    </div>
-
-                    {/* Preço Psicólogo */}
-                    <div className="py-2.5 px-3.5 rounded-2xl bg-black/60 border border-purple-500/25 flex items-center justify-between mb-4 relative z-10">
-                      <div className="text-left">
-                        <span className="text-[10px] text-[#8A8A9E] line-through block">De R$ 450,00</span>
-                        <span className="text-[11px] text-purple-300 font-black uppercase tracking-wider">
-                          Economize R$ 300
-                        </span>
-                      </div>
-                      <div className="text-right">
-                        <div className="text-2xl sm:text-[26px] font-black text-purple-300 leading-none">
-                          R$ 150<span className="text-base text-purple-400">,00</span>
-                        </div>
-                        <span className="text-[10px] text-[#9A9AB5] block mt-0.5">
-                          ou 3x de R$ 50,00 no cartão / Pix
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Benefícios Inclusos */}
-                    <div className="space-y-2.5 relative z-10 border-t border-white/10 pt-3">
-                      <div className="flex items-start gap-3 bg-purple-500/10 p-3 rounded-2xl border border-purple-500/20">
-                        <div className="w-8 h-8 rounded-xl bg-purple-500/20 flex items-center justify-center shrink-0 mt-0.5 border border-purple-400/30">
-                          <Brain className="w-4 h-4 text-purple-300" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-white text-[13px] sm:text-[14px] font-bold leading-tight">
-                            Consulta Individualizada com o Psicólogo
-                          </p>
-                          <p className="text-[#9A9AB5] text-[11px] sm:text-[12px] leading-relaxed mt-1">
-                            Anamnese e escuta qualificada sobre ansiedade, estresse crônico, humor, trauma e rotina de vida.
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-start gap-3 bg-white/[0.03] p-3 rounded-2xl border border-white/5">
-                        <div className="w-8 h-8 rounded-xl bg-purple-500/15 flex items-center justify-center shrink-0 mt-0.5 border border-purple-400/30">
-                          <FileText className="w-4 h-4 text-purple-300" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-white text-[13px] sm:text-[14px] font-bold leading-tight">
-                            Emissão de Laudo / Parecer Psicológico Oficial
-                          </p>
-                          <p className="text-[#9A9AB5] text-[11px] sm:text-[12px] leading-relaxed mt-1">
-                            Documento assinado com CRP 08/49215 atestando as condições emocionais, indispensável para instrução de Habeas Corpus e acompanhamento.
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Alerta de Transparência */}
-                    <div className="mt-4 p-3 rounded-2xl bg-white/5 border border-white/10 text-xs text-[#9A9AB5] space-y-1">
-                      <div className="flex items-center gap-1.5 font-bold text-white">
-                        <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                        <span>Atenção: Consulta direta com Psicólogo</span>
-                      </div>
-                      <p className="text-[11px] leading-relaxed">
-                        Este plano cobre a consulta e emissão do laudo psicológico. Não inclui receita médica de remédios controlados (disponível no Plano Completo por R$ 387 ou Consulta Essencial por R$ 49,90).
-                      </p>
-                    </div>
-                  </motion.div>
-                ) : (
-                  /* ABA 4: CONSULTA ESSENCIAL (R$ 49,90) */
-                  <motion.div 
-                    key="tab-basic"
-                    initial={{ opacity: 0, scale: 0.98 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.98 }}
-                    transition={{ duration: 0.2 }}
-                    className="w-full bg-[#0D0D14] rounded-[24px] p-4 sm:p-5 border border-white/10 relative overflow-hidden"
-                  >
-                    {/* Header Centralizado */}
-                    <div className="text-center mb-3">
-                      <h3 className="text-lg sm:text-xl font-bold text-white">Consulta Essencial (Médico)</h3>
-                      <p className="text-[#9A9AB5] text-xs mt-0.5">Atendimento Rápido Inicial via Chat Sem Agendamento</p>
-                    </div>
-
-                    {/* Card do Especialista */}
-                    <div className="bg-black/50 border border-white/10 rounded-2xl p-3 flex items-center gap-3 mb-4 relative z-10">
-                      <div className="w-12 h-12 rounded-xl overflow-hidden border border-white/20 shrink-0 bg-[#0A0A0F]">
-                        <img src="/doctor-avatar.png" alt="Dr. Guilherme" className="w-full h-full object-cover" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="text-white text-sm font-bold truncate">Dr. Guilherme T. Dias</p>
-                          <span className="text-[9px] bg-white/10 text-white border border-white/10 px-2 py-0.5 rounded-full font-black uppercase">
-                            CRM/MT 17259
-                          </span>
-                        </div>
-                        <p className="text-[#8A8A9E] text-xs font-medium mt-0.5">Médico Regulador</p>
-                      </div>
-                    </div>
-
-                    {/* Preço Essencial */}
-                    <div className="py-2.5 px-3.5 rounded-2xl bg-black/60 border border-white/10 flex items-center justify-between mb-4">
-                      <div className="text-left">
-                        <span className="text-[10px] text-[#8A8A9E] line-through block">De R$ 380,00</span>
-                        <span className="text-[11px] text-mecura-neon font-black uppercase tracking-wider">
-                          87% de Desconto
-                        </span>
-                      </div>
-                      <div className="text-right">
-                        <div className="text-2xl sm:text-[26px] font-black text-mecura-neon leading-none">
-                          R$ 49,90
-                        </div>
-                        <span className="text-[10px] text-[#9A9AB5] block mt-0.5">
-                          Pagamento único via Pix ou Cartão
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Benefícios Inclusos */}
-                    <div className="space-y-2 text-xs border-t border-white/5 pt-3">
-                      <div className="flex items-center gap-2 text-white">
-                        <Check className="w-4 h-4 text-mecura-neon shrink-0" />
-                        <span>Atendimento imediato via chat sem agendamento</span>
-                      </div>
-                      <div className="flex items-center gap-2 text-white">
-                        <Check className="w-4 h-4 text-mecura-neon shrink-0" />
-                        <span>Receita Digital oficial ICP-Brasil com QR Code</span>
-                      </div>
-                      <div className="flex items-center gap-2 text-white">
-                        <Check className="w-4 h-4 text-mecura-neon shrink-0" />
-                        <span>Protocolo básico de dosagem em gotas</span>
-                      </div>
-                    </div>
-
-                    {/* Alerta Importante */}
-                    <div className="mt-4 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300 space-y-1">
-                      <div className="flex items-center gap-1.5 font-bold">
-                        <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                        <span>Não inclui suporte a Habeas Corpus nem Psicólogo</span>
-                      </div>
-                      <p className="text-[11px] text-amber-200/80 leading-relaxed">
-                        A Consulta Essencial não dá direito a Laudo Pericial de HC, chamada por vídeo, retorno gratuito ou atendimento com o psicólogo Marco Antônio.
-                      </p>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              {/* Reassurance Footer Badge */}
-              <div className="flex items-center justify-center gap-3 text-[#8A8A9E] text-[11px] mt-4 mb-2 flex-wrap">
-                <div className="flex items-center gap-1">
-                  <ShieldCheck className="w-3.5 h-3.5 text-mecura-neon" />
-                  <span>CFM & CFP Regulamentados</span>
+                    Ver Conselhos e TCLE
+                  </button>
                 </div>
-                <span>•</span>
-                <div className="flex items-center gap-1">
-                  <BadgeCheck className="w-3.5 h-3.5 text-mecura-neon" />
-                  <span>Dossiê Oficial ICP-Brasil</span>
-                </div>
+                <p className="text-[11px] text-[#9A9AB5] leading-relaxed">
+                  Os honorários remuneram exclusivamente a avaliação clínica ou técnica de cada profissional habilitado (CFM, CFP, CONFEA/CREA e CFF/CRF). Receitas e laudos são emitidos somente quando houver indicação técnica após avaliação individual.
+                </p>
               </div>
             </motion.div>
           ) : (
-            /* STEP 3: CHECKOUT (PAGAMENTO SELECIONADO: 49,90 ou 249,90) */
-            <motion.div 
+            /* STEP 2: CHECKOUT (RESUMO ITEMIZADO + CUPOM + PAGAMENTO + TCLE) */
+            <motion.div
               key="checkout"
               initial={{ opacity: 0, x: 20 }}
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -20 }}
-              className="flex flex-col pt-4"
+              className="flex flex-col pt-3"
             >
-              {/* Product Selection Summary Badge */}
-              <div className={`w-full rounded-[24px] p-4 sm:p-5 mb-6 border ${
-                selectedOffer === 'complete' 
-                  ? 'bg-gradient-to-r from-mecura-neon/15 via-[#12121A] to-[#0A0A0F] border-mecura-neon/50 shadow-[0_0_25px_rgba(166,255,0,0.18)]' 
-                  : selectedOffer === 'premium'
-                  ? 'bg-gradient-to-r from-amber-400/15 via-[#12121A] to-[#0A0A0F] border-amber-400/40 shadow-[0_0_25px_rgba(251,191,36,0.15)]'
-                  : selectedOffer === 'psychologist'
-                  ? 'bg-gradient-to-r from-purple-500/15 via-[#12121A] to-[#0A0A0F] border-purple-500/40 shadow-[0_0_25px_rgba(168,85,247,0.15)]'
-                  : 'bg-[#12121A] border-white/10'
-              }`}>
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
-                      selectedOffer === 'complete' ? 'bg-mecura-neon/20 text-mecura-neon' 
-                      : selectedOffer === 'premium' ? 'bg-amber-400/20 text-amber-300' 
-                      : selectedOffer === 'psychologist' ? 'bg-purple-500/20 text-purple-300' 
-                      : 'bg-white/10 text-white'
-                    }`}>
-                      {selectedOffer === 'complete' && <Sparkles className="w-5 h-5 text-mecura-neon" />}
-                      {selectedOffer === 'premium' && <Scale className="w-5 h-5 text-amber-400" />}
-                      {selectedOffer === 'psychologist' && <Brain className="w-5 h-5 text-purple-300" />}
-                      {selectedOffer === 'basic' && <ShieldCheck className="w-5 h-5 text-mecura-neon" />}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-white font-bold text-[15px] sm:text-[16px] leading-tight truncate">
-                        {selectedOffer === 'complete' && 'Plano Completo 360° (Médico + Psico)'}
-                        {selectedOffer === 'premium' && 'Acompanhamento VIP (Médico HC)'}
-                        {selectedOffer === 'psychologist' && 'Consulta com Psicólogo + Laudo'}
-                        {selectedOffer === 'basic' && 'Consulta Essencial (Médico)'}
-                      </p>
-                      <p className="text-[#8A8A9E] text-xs truncate mt-0.5">
-                        {selectedOffer === 'complete' && 'Dr. Guilherme + Marco Antônio • Dossiê Duplo HC'}
-                        {selectedOffer === 'premium' && 'Vídeo 45min + Retorno 90d + Laudo HC'}
-                        {selectedOffer === 'psychologist' && 'Marco Antônio Boastik (CRP 08/49215) • Laudo Oficial'}
-                        {selectedOffer === 'basic' && 'Atendimento Imediato via Chat • Receita ICP-Brasil'}
-                      </p>
-                    </div>
+              {/* Itemized Selected Services Card */}
+              <div className="w-full rounded-[24px] p-4 sm:p-5 mb-5 bg-[#11111A] border border-mecura-neon/30 shadow-xl">
+                <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-white/10">
+                  <div className="flex items-center gap-2">
+                    <ShoppingBag className="w-4 h-4 text-mecura-neon" />
+                    <span className="text-xs font-bold uppercase tracking-wider text-white">
+                      Serviços Selecionados ({selectedServices.length})
+                    </span>
                   </div>
-
                   <button
+                    type="button"
                     onClick={() => {
-                      setStep('evolution');
+                      setStep('services');
                       scrollToTop();
                     }}
-                    className="text-xs text-mecura-neon hover:underline font-semibold flex items-center gap-1 shrink-0 px-2.5 py-1.5 rounded-lg bg-white/5 border border-white/10 cursor-pointer"
-                    title="Trocar de Plano"
+                    className="text-xs text-mecura-neon hover:underline font-semibold flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 cursor-pointer"
                   >
                     <RefreshCw className="w-3 h-3" />
-                    <span>Trocar</span>
+                    <span>Alterar</span>
                   </button>
                 </div>
+
+                <div className="space-y-2.5">
+                  {selectedServices.map((srv) => (
+                    <div key={srv.id} className="flex items-center justify-between gap-3 text-sm">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-white font-semibold leading-snug truncate">{srv.name}</p>
+                        <p className="text-[11px] text-[#8A8A9E] truncate">
+                          {srv.professionalName} • {srv.councilRegistration}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-bold text-white font-mono text-xs sm:text-sm">
+                          {formatBRL(getEffectiveServicePrice(srv.id, selectedServiceIds))}
+                        </span>
+                        {selectedServices.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => toggleService(srv.id)}
+                            title="Remover serviço"
+                            className="p-1.5 rounded-lg text-[#8A8A9E] hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {appliedCoupon && (
+                  <div className="mt-3 pt-3 border-t border-white/10 flex items-center justify-between text-xs">
+                    <span className="text-[#9A9AB5]">Subtotal</span>
+                    <span className="text-[#9A9AB5] font-mono">{formatBRL(basePrice)}</span>
+                  </div>
+                )}
               </div>
 
-              <div className="text-center mb-8 relative">
-                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-40 h-40 bg-white/5 blur-[60px] rounded-full pointer-events-none" />
-                <p className="text-[#8A8A9E] mb-2 font-medium tracking-wide uppercase text-xs">Valor do Pagamento:</p>
-                <div className={`text-[60px] sm:text-[68px] font-black tracking-tighter relative z-10 leading-none ${selectedOffer === 'basic' ? 'text-mecura-neon drop-shadow-[0_0_20px_rgba(166,255,0,0.15)]' : 'text-transparent bg-clip-text bg-gradient-to-r from-mecura-neon via-white to-mecura-neon drop-shadow-[0_0_20px_rgba(166,255,0,0.25)]'}`}>
-                  R$ {finalPrice.toFixed(2).replace('.', ',')}
+              {/* Total Display */}
+              <div className="text-center mb-6 relative">
+                <p className="text-[#8A8A9E] mb-1.5 font-medium tracking-wide uppercase text-xs">Total a Pagar:</p>
+                <div className="text-[52px] sm:text-[60px] font-black tracking-tighter relative z-10 leading-none text-mecura-neon drop-shadow-[0_0_20px_rgba(166,255,0,0.2)]">
+                  {formatBRL(finalPrice)}
                 </div>
                 {appliedCoupon && (
-                  <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="inline-flex items-center gap-2 px-4 py-2 mt-4 bg-mecura-neon/10 border border-mecura-neon/20 rounded-full shadow-lg">
+                  <motion.div
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="inline-flex items-center gap-2 px-3.5 py-1.5 mt-3 bg-mecura-neon/10 border border-mecura-neon/25 rounded-full"
+                  >
                     <Ticket className="w-4 h-4 text-mecura-neon" />
-                    <span className="text-[13px] font-bold text-mecura-neon uppercase tracking-wide">
-                      Cupom {appliedCoupon.code} aplicado (-{appliedCoupon.discountType === 'fixed' ? `R$ ${appliedCoupon.discount}` : `${appliedCoupon.discount}%`})
+                    <span className="text-xs font-bold text-mecura-neon uppercase tracking-wide">
+                      Cupom {appliedCoupon.code} (-{appliedCoupon.discountType === 'fixed' ? formatBRL(appliedCoupon.discount) : `${appliedCoupon.discount}%`})
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAppliedCoupon(null);
+                        setCouponCode('');
+                        localStorage.removeItem('mecura_applied_coupon');
+                      }}
+                      className="text-mecura-neon/70 hover:text-white cursor-pointer"
+                      title="Remover cupom"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
                   </motion.div>
                 )}
               </div>
 
               {/* Coupon Input */}
               {!appliedCoupon && (
-                <div className="bg-[#12121A] rounded-[24px] p-4 mb-6 border border-white/5 shadow-xl">
-                  <div className="flex gap-2.5">
+                <div className="bg-[#12121A] rounded-[22px] p-3.5 mb-5 border border-white/5 shadow-xl">
+                  <div className="flex gap-2">
                     <input
                       type="text"
                       value={couponCode}
                       onChange={(e) => setCouponCode(e.target.value)}
                       placeholder="Possui cupom de desconto?"
-                      className="flex-1 bg-[#050508] border border-white/5 rounded-2xl px-4 py-3.5 text-white text-[14px] focus:outline-none focus:border-white/20 uppercase placeholder:normal-case placeholder:text-[#8A8A9E]"
+                      className="flex-1 bg-[#050508] border border-white/10 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-mecura-neon/40 uppercase placeholder:normal-case placeholder:text-[#8A8A9E]"
                     />
                     <Button
                       onClick={handleApplyCoupon}
                       isLoading={false}
                       disabled={!couponCode}
-                      className="bg-mecura-neon text-black font-bold h-12 px-5 rounded-2xl shadow-lg hover:shadow-[0_0_20px_rgba(166,255,0,0.3)] transition-all"
+                      className="bg-mecura-neon text-black font-bold h-12 px-5 rounded-xl"
                     >
                       Aplicar
                     </Button>
                   </div>
-                  {couponError && (
-                    <p className="text-red-400 text-xs mt-2 px-1">{couponError}</p>
-                  )}
+                  {couponError && <p className="text-red-400 text-xs mt-2 px-1">{couponError}</p>}
                 </div>
               )}
 
-              {/* Payment Methods List */}
-              <div className="space-y-3 mb-6">
-                {/* Pix */}
+              {/* Payment Methods */}
+              <div className="space-y-3 mb-5">
                 <button
                   type="button"
                   onClick={() => setPaymentMethod('pix')}
-                  className={`w-full text-left p-1 rounded-[24px] transition-all duration-300 group ${paymentMethod === 'pix' ? 'bg-gradient-to-r from-white/10 to-transparent border border-white/10' : 'bg-transparent border border-transparent hover:border-white/5'}`}
+                  className={`w-full text-left rounded-[22px] p-4 border transition-all cursor-pointer flex items-center justify-between ${
+                    paymentMethod === 'pix'
+                      ? 'bg-[#0D140A] border-mecura-neon/50 shadow-[0_0_20px_rgba(166,255,0,0.1)]'
+                      : 'bg-[#0E0E15] border-white/10 hover:border-white/20'
+                  }`}
                 >
-                  <div className={`bg-[#0A0A0F] rounded-[20px] p-4 sm:p-5 flex items-center justify-between transition-all duration-300 ${paymentMethod === 'pix' ? 'shadow-2xl' : 'group-hover:bg-[#12121A]'}`}>
-                    <div className="flex items-center gap-4">
-                      <div className={`w-13 h-13 rounded-2xl flex items-center justify-center transition-colors shadow-inner ${paymentMethod === 'pix' ? 'bg-mecura-neon/15' : 'bg-[#12121A] group-hover:bg-white/5'}`}>
-                        <PixIcon className={`w-7 h-7 ${paymentMethod === 'pix' ? 'text-mecura-neon' : 'text-[#8A8A9E]'}`} />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <p className={`font-bold text-[16px] ${paymentMethod === 'pix' ? 'text-white' : 'text-[#8A8A9E]'}`}>Pix</p>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-mecura-neon/10 text-mecura-neon border border-mecura-neon/20">Instantâneo</span>
-                        </div>
-                        <p className={`text-[13px] ${paymentMethod === 'pix' ? 'text-mecura-neon' : 'text-[#8A8A9E]/60'}`}>Aprovação imediata e liberação na hora</p>
-                      </div>
+                  <div className="flex items-center gap-3.5">
+                    <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${paymentMethod === 'pix' ? 'bg-mecura-neon/15 text-mecura-neon' : 'bg-white/5 text-[#8A8A9E]'}`}>
+                      <PixIcon className="w-6 h-6" />
                     </div>
-                    <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${paymentMethod === 'pix' ? 'border-mecura-neon bg-mecura-neon/10' : 'border-[#8A8A9E]/30'}`}>
-                      {paymentMethod === 'pix' && <div className="w-2.5 h-2.5 bg-mecura-neon rounded-full" />}
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <p className="font-bold text-base text-white">Pix</p>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-mecura-neon/10 text-mecura-neon border border-mecura-neon/25">
+                          Instantâneo
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#9A9AB5]">Aprovação imediata e liberação na hora</p>
                     </div>
+                  </div>
+                  <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${paymentMethod === 'pix' ? 'border-mecura-neon bg-mecura-neon/10' : 'border-white/25'}`}>
+                    {paymentMethod === 'pix' && <div className="w-2.5 h-2.5 bg-mecura-neon rounded-full" />}
                   </div>
                 </button>
 
-                {/* Cartão de Crédito */}
                 <button
                   type="button"
                   onClick={() => setPaymentMethod('card')}
-                  className={`w-full text-left p-1 rounded-[24px] transition-all duration-300 group ${paymentMethod === 'card' ? 'bg-gradient-to-r from-white/10 to-transparent border border-white/10' : 'bg-transparent border border-transparent hover:border-white/5'}`}
+                  className={`w-full text-left rounded-[22px] p-4 border transition-all cursor-pointer flex items-center justify-between ${
+                    paymentMethod === 'card'
+                      ? 'bg-[#0D140A] border-mecura-neon/50 shadow-[0_0_20px_rgba(166,255,0,0.1)]'
+                      : 'bg-[#0E0E15] border-white/10 hover:border-white/20'
+                  }`}
                 >
-                  <div className={`bg-[#0A0A0F] rounded-[20px] p-4 sm:p-5 flex items-center justify-between transition-all duration-300 ${paymentMethod === 'card' ? 'shadow-2xl' : 'group-hover:bg-[#12121A]'}`}>
-                    <div className="flex items-center gap-4">
-                      <div className={`w-13 h-13 rounded-2xl flex items-center justify-center transition-colors shadow-inner ${paymentMethod === 'card' ? 'bg-mecura-neon/15' : 'bg-[#12121A] group-hover:bg-white/5'}`}>
-                        <CreditCard className={`w-7 h-7 ${paymentMethod === 'card' ? 'text-mecura-neon' : 'text-[#8A8A9E]'}`} />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <p className={`font-bold text-[16px] ${paymentMethod === 'card' ? 'text-white' : 'text-[#8A8A9E]'}`}>Cartão de Crédito</p>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/5 text-[#8A8A9E] border border-white/10">
-                            {selectedOffer === 'complete' ? 'Até 6x' : (selectedOffer === 'premium' ? 'Até 5x' : 'Até 3x')}
-                          </span>
-                        </div>
-                        <p className={`text-[13px] ${paymentMethod === 'card' ? 'text-mecura-neon' : 'text-[#8A8A9E]/60'}`}>Crédito ou Débito via Mercado Pago</p>
-                      </div>
+                  <div className="flex items-center gap-3.5">
+                    <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${paymentMethod === 'card' ? 'bg-mecura-neon/15 text-mecura-neon' : 'bg-white/5 text-[#8A8A9E]'}`}>
+                      <CreditCard className="w-6 h-6" />
                     </div>
-                    <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${paymentMethod === 'card' ? 'border-mecura-neon bg-mecura-neon/10' : 'border-[#8A8A9E]/30'}`}>
-                      {paymentMethod === 'card' && <div className="w-2.5 h-2.5 bg-mecura-neon rounded-full" />}
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <p className="font-bold text-base text-white">Cartão de Crédito</p>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/5 text-[#A1A1AA] border border-white/10">
+                          Até {maxInstallments}x
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#9A9AB5]">Crédito ou Débito via Mercado Pago</p>
                     </div>
+                  </div>
+                  <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${paymentMethod === 'card' ? 'border-mecura-neon bg-mecura-neon/10' : 'border-white/25'}`}>
+                    {paymentMethod === 'card' && <div className="w-2.5 h-2.5 bg-mecura-neon rounded-full" />}
                   </div>
                 </button>
               </div>
 
+              {/* Mandatory TCLE Consent Gate */}
+              <div
+                className={`p-4 rounded-2xl border mb-4 transition-colors ${
+                  tcleError
+                    ? 'bg-red-950/30 border-red-500/50'
+                    : tcleAccepted
+                      ? 'bg-mecura-neon/5 border-mecura-neon/40'
+                      : 'bg-[#12121A] border-white/15'
+                }`}
+              >
+                <label className="flex items-start gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={tcleAccepted}
+                    onChange={(e) => {
+                      setTcleAccepted(e.target.checked);
+                      if (e.target.checked) setTcleError(null);
+                    }}
+                    className="mt-1 w-4 h-4 accent-[#A6FF00] rounded cursor-pointer shrink-0"
+                  />
+                  <span className="text-[11px] leading-relaxed text-[#C8C8D8]">
+                    Li e concordo com o <strong className="text-white">Termo de Consentimento Livre e Esclarecido (TCLE {TCLE_DATA.version})</strong>, os Termos de Uso e a Política LGPD. Declaro ciência de que os honorários remuneram a avaliação profissional (CFM/CFP/CREA/CFF), sem garantia prévia de prescrição, laudo ou decisão judicial, e que este serviço não atende emergências (SAMU 192 / CVV 188).
+                  </span>
+                </label>
+                <div className="mt-2.5 pl-7 flex items-center justify-between gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => openLegalTab('conselhos')}
+                    className="text-[11px] font-bold text-mecura-neon hover:underline cursor-pointer"
+                  >
+                    Ler TCLE completo e Conselhos (CRM · CRP · CREA · CRF) →
+                  </button>
+                  {tcleAccepted && <span className="text-[10px] font-bold text-emerald-400">✓ Pronto para registro</span>}
+                </div>
+                {tcleError && <p className="text-[11px] text-red-300 font-semibold mt-2 pl-7">{tcleError}</p>}
+              </div>
+
               {/* Security Banner */}
-              <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/5 flex flex-col items-center justify-center gap-2 text-xs text-[#8A8A9E] mb-4 text-center">
+              <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/5 flex flex-col items-center justify-center gap-1.5 text-xs text-[#8A8A9E] text-center">
                 <div className="flex items-center justify-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-mecura-neon shrink-0" />
-                  <span>Ambiente Seguro Criptografado • Dados 100% Protegidos pela LGPD</span>
+                  <span>Ambiente Seguro Criptografado • Dados Protegidos pela LGPD</span>
                 </div>
                 <div className="text-[11px] text-[#8A8A9E]/80 flex items-center justify-center gap-1.5 flex-wrap">
                   <span>{INSTITUTIONAL_INFO.companyName}</span>
                   <span>•</span>
-                  <span>CNPJ: <strong className="text-white font-mono">{INSTITUTIONAL_INFO.cnpj}</strong></span>
+                  <span>
+                    CNPJ: <strong className="text-white font-mono">{INSTITUTIONAL_INFO.cnpj}</strong>
+                  </span>
                   <span>•</span>
-                  <button 
-                    type="button" 
-                    onClick={() => setShowLegalModal(true)}
+                  <button
+                    type="button"
+                    onClick={() => openLegalTab('conselhos')}
                     className="text-mecura-neon hover:underline font-semibold cursor-pointer"
                   >
-                    Políticas & Parecer
+                    Conselhos, TCLE & LGPD
                   </button>
                 </div>
               </div>
@@ -1845,369 +1662,191 @@ export function CheckoutScreen() {
       </div>
 
       {/* Sticky Bottom Actions */}
-      <motion.div 
+      <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="absolute bottom-0 left-0 right-0 p-5 sm:p-6 z-20 bg-gradient-to-t from-[#050508] via-[#050508] to-transparent pt-10 flex flex-col items-center"
+        className="absolute bottom-0 left-0 right-0 px-4 sm:px-6 pb-5 pt-8 z-20 bg-gradient-to-t from-[#050508] via-[#050508]/95 to-transparent flex flex-col items-center"
       >
-        {pixData ? (
-          <div className="flex flex-col gap-3 mt-2 w-full">
-            <Button 
-              className="w-full h-12 bg-[#1A1A26] border border-mecura-neon/50 text-mecura-neon hover:bg-mecura-neon/10"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(pixData.qr_code);
-                  alert("Código Pix Copiado! Após pagar, clique em 'Já Paguei'.");
-                } catch (e) {
-                  alert("Seu navegador bloqueou a cópia automática. Por favor, copie manualmente o código acima.");
-                }
-              }}
-            >
-              Copiar Código Pix
-            </Button>
-            <Button 
-              className="w-full h-14 text-lg font-bold bg-mecura-neon text-black shadow-[0_0_30px_rgba(166,255,0,0.3)]"
-              onClick={async () => {
-                if (!pixData?.id) {
-                  alert("Código Pix não gerado.");
-                  return;
-                }
-                try {
-                  setIsLoading(true);
-                  const response = await fetch(`/api/payment-status/${pixData.id}`);
-                  const data = await response.json();
-                  setIsLoading(false);
-                  if (data.status === 'approved' || data.status === 'completed') {
-                    handleSuccess();
-                  } else {
-                    alert("⚠️ O Mercado Pago ainda NÃO identificou o pagamento deste Pix.\n\nStatus atual: Pendente.\n\nPor favor, pague o código Pix no aplicativo do seu banco. A liberação ocorre automaticamente em segundos assim que o banco repassar a confirmação!");
+        <div className="w-full max-w-2xl">
+          {pixData ? (
+            <div className="flex flex-col gap-2.5 w-full">
+              <Button
+                className="w-full h-12 bg-[#1A1A26] border border-mecura-neon/50 text-mecura-neon hover:bg-mecura-neon/10"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(pixData.qr_code);
+                    setCopiedPix(true);
+                    setInfoToast("Código Pix copiado! Após pagar no seu banco, clique em 'Já Paguei'.");
+                    setTimeout(() => setCopiedPix(false), 3000);
+                  } catch {
+                    setErrorToast('Não foi possível copiar automaticamente. Copie o código Pix no campo acima.');
                   }
-                } catch (e) {
+                }}
+              >
+                {copiedPix ? 'Código Pix Copiado!' : 'Copiar Código Pix'}
+              </Button>
+              <Button
+                className="w-full h-14 text-base font-bold bg-mecura-neon text-black shadow-[0_0_30px_rgba(166,255,0,0.3)]"
+                onClick={async () => {
+                  if (!pixData?.id) {
+                    setErrorToast('Código Pix não gerado.');
+                    return;
+                  }
+                  try {
+                    setIsLoading(true);
+                    const response = await fetchApi(`/api/payment-status/${pixData.id}`);
+                    const data = await response.json();
+                    setIsLoading(false);
+                    if (data.status === 'approved' || data.status === 'completed') {
+                      handleSuccess(pixData.id, data.plan);
+                    } else {
+                      setInfoToast(
+                        'O Mercado Pago ainda não identificou a compensação deste Pix (Status: Pendente). Assim que o banco confirmar, a liberação acontece automaticamente.'
+                      );
+                    }
+                  } catch {
+                    setIsLoading(false);
+                    setErrorToast('Não foi possível consultar o status do Pix agora. Tente novamente em instantes.');
+                  }
+                }}
+                disabled={isLoading}
+              >
+                Já Paguei (Verificar no Mercado Pago)
+              </Button>
+            </div>
+          ) : cardUrl ? (
+            <div className="flex flex-col gap-2.5 w-full">
+              <a
+                href={cardUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full h-12 bg-[#1A1A26] border border-mecura-neon/50 text-mecura-neon hover:bg-mecura-neon/10 font-bold rounded-2xl flex items-center justify-center gap-2 text-sm transition-all"
+              >
+                <CreditCard className="w-4 h-4 text-mecura-neon" />
+                <span>Abrir Checkout Seguro Mercado Pago</span>
+                <ExternalLink className="w-4 h-4 text-mecura-neon" />
+              </a>
+              <Button
+                className="w-full h-13 text-sm font-bold bg-[#161622] border border-mecura-neon/40 text-mecura-neon hover:bg-mecura-neon/10 transition-all flex items-center justify-center gap-2"
+                disabled={isLoading}
+                onClick={() => {
+                  setInfoToast(
+                    'O acesso via cartão é liberado automaticamente assim que você concluir o pagamento na página do Mercado Pago.'
+                  );
+                }}
+              >
+                <RefreshCw className="w-4 h-4 text-mecura-neon" />
+                <span>Aguardando Aprovação do Mercado Pago...</span>
+              </Button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCardUrl(null);
                   setIsLoading(false);
-                  alert("Não foi possível consultar o status do Pix no momento. Tente novamente em instantes.");
-                }
-              }} 
-              disabled={isLoading}
-            >
-              Já Paguei (Verificar no Mercado Pago)
-            </Button>
-          </div>
-        ) : cardUrl ? (
-          <div className="flex flex-col gap-3 mt-2 w-full">
-            <a 
-              href={cardUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full h-13 bg-[#1A1A26] border border-mecura-neon/50 text-mecura-neon hover:bg-mecura-neon/10 font-bold rounded-2xl flex items-center justify-center gap-2 text-sm transition-all"
-            >
-              <CreditCard className="w-4 h-4 text-mecura-neon" />
-              <span>Abrir Checkout Seguro Mercado Pago</span>
-              <ExternalLink className="w-4 h-4 text-mecura-neon" />
-            </a>
-            <Button 
-              className="w-full h-14 text-base font-bold bg-[#161622] border border-mecura-neon/40 text-mecura-neon hover:bg-mecura-neon/10 transition-all flex items-center justify-center gap-2"
-              disabled={isLoading}
-              onClick={() => {
-                alert("O acesso via cartão é liberado automaticamente assim que você concluir o pagamento na página do Mercado Pago e for redirecionado. Se você já pagou na outra aba, aguarde o redirecionamento ou atualize a página.");
-              }}
-            >
-              <RefreshCw className="w-4 h-4 text-mecura-neon" />
-              <span>Aguardando Aprovação do Mercado Pago...</span>
-            </Button>
-            <button
-              onClick={() => {
-                setCardUrl(null);
-                setIsLoading(false);
-              }}
-              className="text-[#8A8A9E] text-xs underline text-center mt-1"
-            >
-              Escolher outra forma de pagamento
-            </button>
-          </div>
-        ) : step === 'discount' ? (
-          /* STEP 1 (Desconto Especial R$ 49,90): Botão para Continuar para Pagamento -> leva para a tela de Evolução */
-          <div className="w-full flex flex-col items-center">
-            <Button 
-              className="w-full h-14 text-lg font-bold bg-mecura-neon text-black shadow-[0_0_35px_rgba(166,255,0,0.35)] hover:shadow-[0_0_45px_rgba(166,255,0,0.5)] active:scale-[0.99] transition-all flex items-center justify-center gap-2"
-              onClick={() => {
-                setStep('evolution');
-                scrollToTop();
-              }}
-            >
-              <span>Continuar para Pagamento</span>
-              <ArrowRight className="w-5 h-5" />
-            </Button>
-
-            <button 
-              onClick={() => navigate('/dashboard')}
-              className="text-[#8A8A9E] text-[14px] font-medium hover:text-white transition-colors underline decoration-white/20 underline-offset-4 py-2 mt-1"
-            >
-              Pular por enquanto e ir para o painel
-            </button>
-          </div>
-        ) : step === 'evolution' ? (
-          /* STEP 2 (Tela de Evolução): Ações Diretas com Enquadramento e Tipografia Uniformes */
-          <div className="w-full flex flex-col items-center gap-2 max-w-md mx-auto">
-            {evolutionTab === 'complete' ? (
-              <>
-                <Button 
-                  className="w-full min-h-[58px] h-auto py-3 px-4 bg-mecura-neon text-black font-black text-[15px] sm:text-[16px] shadow-[0_0_35px_rgba(166,255,0,0.45)] hover:shadow-[0_0_45px_rgba(166,255,0,0.6)] active:scale-[0.99] transition-all flex flex-col items-center justify-center gap-0.5 rounded-2xl group cursor-pointer"
-                  onClick={() => {
-                    setSelectedOffer('complete');
-                    setStep('checkout');
-                    scrollToTop();
-                  }}
-                >
-                  <div className="flex items-center justify-center gap-2 w-full">
-                    <Sparkles className="w-4 h-4 text-black shrink-0 fill-black" />
-                    <span className="truncate">Garantir Plano Completo (R$ 387,00)</span>
-                    <ArrowRight className="w-4 h-4 shrink-0 group-hover:translate-x-1 transition-transform" />
+                }}
+                className="text-[#8A8A9E] text-xs underline text-center mt-1 cursor-pointer"
+              >
+                Escolher outra forma de pagamento
+              </button>
+            </div>
+          ) : step === 'services' ? (
+            <div className="w-full flex flex-col gap-2.5">
+              {/* Mini Selected Cart Summary */}
+              <div className="bg-[#12121C] border border-white/10 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-white">
+                      {selectedServices.length === 0
+                        ? 'Nenhum serviço selecionado'
+                        : `${selectedServices.length} ${selectedServices.length === 1 ? 'serviço selecionado' : 'serviços selecionados'}`}
+                    </span>
+                    {selectedServices.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedServiceIds([])}
+                        className="text-[10px] text-[#8A8A9E] hover:text-red-400 underline cursor-pointer"
+                      >
+                        Limpar
+                      </button>
+                    )}
                   </div>
-                  <span className="text-[11px] font-bold text-black/85">
-                    Médico VIP + Psicólogo Marco Antônio • Dossiê Duplo HC
-                  </span>
-                </Button>
-
-                <div className="flex items-center gap-3 pt-1 text-xs">
-                  <button 
-                    onClick={() => {
-                      setEvolutionTab('vip');
-                      setSelectedOffer('premium');
-                    }}
-                    className="text-amber-300 font-semibold hover:underline"
-                  >
-                    VIP Médico (R$ 249,90)
-                  </button>
-                  <span className="text-white/20">•</span>
-                  <button 
-                    onClick={() => {
-                      setEvolutionTab('psychologist');
-                      setSelectedOffer('psychologist');
-                    }}
-                    className="text-purple-300 font-semibold hover:underline"
-                  >
-                    Psicólogo Avulso (R$ 150)
-                  </button>
-                  <span className="text-white/20">•</span>
-                  <button 
-                    onClick={() => {
-                      setEvolutionTab('basic');
-                      setSelectedOffer('basic');
-                    }}
-                    className="text-[#8A8A9E] font-semibold hover:text-white"
-                  >
-                    Essencial (R$ 49,90)
-                  </button>
+                  <p className="text-[11px] text-[#9A9AB5] truncate mt-0.5">
+                    {selectedServices.length > 0 ? servicesSummary : 'Toque nos serviços acima para montar seu atendimento'}
+                  </p>
                 </div>
+                <div className="text-right shrink-0">
+                  <span className="text-[10px] text-[#8A8A9E] block uppercase font-bold">Total</span>
+                  <span className="text-lg font-black text-mecura-neon leading-none">{formatBRL(basePrice)}</span>
+                </div>
+              </div>
 
-                <button 
-                  onClick={() => navigate('/dashboard')}
-                  className="text-[#8A8A9E] text-xs sm:text-[13px] font-medium hover:text-white transition-colors underline decoration-white/20 underline-offset-4 py-1"
-                >
-                  Pular por enquanto e ir para o painel
-                </button>
-              </>
-            ) : evolutionTab === 'vip' ? (
-              <>
-                <Button 
-                  className="w-full min-h-[58px] h-auto py-3 px-4 bg-amber-400 text-black font-black text-[15px] sm:text-[16px] shadow-[0_0_35px_rgba(251,191,36,0.4)] hover:shadow-[0_0_45px_rgba(251,191,36,0.55)] active:scale-[0.99] transition-all flex flex-col items-center justify-center gap-0.5 rounded-2xl group cursor-pointer"
-                  onClick={() => {
-                    setSelectedOffer('premium');
-                    setStep('checkout');
-                    scrollToTop();
-                  }}
-                >
-                  <div className="flex items-center justify-center gap-2 w-full">
-                    <Scale className="w-4 h-4 text-black shrink-0" />
-                    <span className="truncate">Garantir VIP Médico (R$ 249,90)</span>
-                    <ArrowRight className="w-4 h-4 shrink-0 group-hover:translate-x-1 transition-transform" />
-                  </div>
-                  <span className="text-[11px] font-bold text-black/85">
-                    Dossiê Salvo-Conduto • Vídeo 45 min • Retorno 90d
-                  </span>
-                </Button>
+              <Button
+                className="w-full h-14 text-base font-black bg-mecura-neon text-black shadow-[0_0_30px_rgba(166,255,0,0.35)] hover:shadow-[0_0_40px_rgba(166,255,0,0.5)] transition-all flex items-center justify-center gap-2 disabled:opacity-40"
+                disabled={selectedServices.length === 0}
+                onClick={() => {
+                  setStep('checkout');
+                  scrollToTop();
+                }}
+              >
+                <span>
+                  {selectedServices.length === 0
+                    ? 'Selecione ao menos 1 serviço'
+                    : `Continuar para Pagamento (${formatBRL(finalPrice)})`}
+                </span>
+                {selectedServices.length > 0 && <ArrowRight className="w-5 h-5" />}
+              </Button>
 
-                <button 
-                  onClick={() => {
-                    setEvolutionTab('complete');
-                    setSelectedOffer('complete');
-                    scrollToTop();
-                  }}
-                  className="text-mecura-neon text-xs sm:text-[13px] font-bold hover:underline py-1 flex items-center gap-1.5"
-                >
-                  <Sparkles className="w-3.5 h-3.5 fill-current" />
-                  <span>Evoluir para Completo com Psicólogo (R$ 387,00)</span>
-                </button>
+              <button
+                type="button"
+                onClick={() => navigate('/dashboard')}
+                className="text-[#8A8A9E] text-xs font-medium hover:text-white transition-colors underline decoration-white/20 underline-offset-4 py-1 text-center cursor-pointer"
+              >
+                Pular por enquanto e ir para o painel
+              </button>
+            </div>
+          ) : (
+            <div className="w-full flex flex-col items-center">
+              <Button
+                className="w-full h-14 text-base sm:text-lg font-black bg-mecura-neon text-black shadow-[0_0_30px_rgba(166,255,0,0.3)] hover:shadow-[0_0_40px_rgba(166,255,0,0.45)] transition-all flex items-center justify-center gap-2"
+                onClick={handlePayment}
+                isLoading={isLoading}
+                disabled={!paymentMethod || selectedServices.length === 0}
+              >
+                {paymentMethod === 'card'
+                  ? `Pagar ${formatBRL(finalPrice)} no Cartão`
+                  : `Gerar Pix de ${formatBRL(finalPrice)}`}
+              </Button>
 
-                <button 
-                  onClick={() => {
-                    setSelectedOffer('basic');
-                    setStep('checkout');
-                    scrollToTop();
-                  }}
-                  className="text-[#8A8A9E] text-xs sm:text-[13px] font-semibold hover:text-white transition-colors underline decoration-white/20 underline-offset-4 py-1"
-                >
-                  Continuar apenas com Consulta Essencial (R$ 49,90)
-                </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setStep('services');
+                  scrollToTop();
+                }}
+                className="text-[#8A8A9E] text-xs font-medium hover:text-white transition-colors underline decoration-white/20 underline-offset-4 py-1.5 mt-1 cursor-pointer"
+              >
+                Voltar e alterar serviços selecionados
+              </button>
 
-                <button 
-                  onClick={() => navigate('/dashboard')}
-                  className="text-[#8A8A9E] text-xs sm:text-[13px] font-medium hover:text-white transition-colors underline decoration-white/20 underline-offset-4 py-1"
-                >
-                  Pular por enquanto e ir para o painel
-                </button>
-              </>
-            ) : evolutionTab === 'psychologist' ? (
-              <>
-                <Button 
-                  className="w-full min-h-[58px] h-auto py-3 px-4 bg-purple-400 text-black font-black text-[15px] sm:text-[16px] shadow-[0_0_35px_rgba(192,132,252,0.4)] hover:shadow-[0_0_45px_rgba(192,132,252,0.55)] active:scale-[0.99] transition-all flex flex-col items-center justify-center gap-0.5 rounded-2xl group cursor-pointer"
-                  onClick={() => {
-                    setSelectedOffer('psychologist');
-                    setStep('checkout');
-                    scrollToTop();
-                  }}
-                >
-                  <div className="flex items-center justify-center gap-2 w-full">
-                    <Brain className="w-4 h-4 text-black shrink-0" />
-                    <span className="truncate">Agendar com Psicólogo (R$ 150,00)</span>
-                    <ArrowRight className="w-4 h-4 shrink-0 group-hover:translate-x-1 transition-transform" />
-                  </div>
-                  <span className="text-[11px] font-bold text-black/85">
-                    Marco Antônio Boastik • Avaliação & Parecer Psicológico
-                  </span>
-                </Button>
-
-                <button 
-                  onClick={() => {
-                    setEvolutionTab('complete');
-                    setSelectedOffer('complete');
-                    scrollToTop();
-                  }}
-                  className="text-mecura-neon text-xs sm:text-[13px] font-bold hover:underline py-1 flex items-center gap-1.5"
-                >
-                  <Sparkles className="w-3.5 h-3.5 fill-current" />
-                  <span>Quero o Completo com Médico e Psicólogo (R$ 387,00)</span>
-                </button>
-
-                <button 
-                  onClick={() => {
-                    setEvolutionTab('basic');
-                    setSelectedOffer('basic');
-                    scrollToTop();
-                  }}
-                  className="text-[#8A8A9E] text-xs sm:text-[13px] font-semibold hover:text-white transition-colors underline decoration-white/20 underline-offset-4 py-1"
-                >
-                  Ver Consulta Médica Essencial (R$ 49,90)
-                </button>
-
-                <button 
-                  onClick={() => navigate('/dashboard')}
-                  className="text-[#8A8A9E] text-xs sm:text-[13px] font-medium hover:text-white transition-colors underline decoration-white/20 underline-offset-4 py-1"
-                >
-                  Pular por enquanto e ir para o painel
-                </button>
-              </>
-            ) : (
-              <>
-                <Button 
-                  className="w-full min-h-[58px] h-auto py-3 px-4 bg-mecura-neon text-black font-black text-[15px] sm:text-[16px] shadow-[0_0_35px_rgba(166,255,0,0.4)] hover:shadow-[0_0_45px_rgba(166,255,0,0.55)] active:scale-[0.99] transition-all flex flex-col items-center justify-center gap-0.5 rounded-2xl group cursor-pointer"
-                  onClick={() => {
-                    setSelectedOffer('basic');
-                    setStep('checkout');
-                    scrollToTop();
-                  }}
-                >
-                  <div className="flex items-center justify-center gap-2 w-full">
-                    <Check className="w-4 h-4 text-black stroke-[3] shrink-0" />
-                    <span>Confirmar Consulta Essencial (R$ 49,90)</span>
-                    <ArrowRight className="w-4 h-4 shrink-0 group-hover:translate-x-1 transition-transform" />
-                  </div>
-                  <span className="text-[11px] font-bold text-black/80">
-                    Atendimento imediato via chat • Receita Digital
-                  </span>
-                </Button>
-
-                <button 
-                  onClick={() => {
-                    setEvolutionTab('complete');
-                    setSelectedOffer('complete');
-                    scrollToTop();
-                  }}
-                  className="text-mecura-neon text-xs sm:text-[13px] font-bold hover:underline py-1 flex items-center gap-1.5"
-                >
-                  <Sparkles className="w-3.5 h-3.5 fill-current" />
-                  <span>Conhecer o Plano Completo com Psicólogo (R$ 387,00)</span>
-                </button>
-
-                <button 
-                  onClick={() => {
-                    setEvolutionTab('vip');
-                    setSelectedOffer('premium');
-                    scrollToTop();
-                  }}
-                  className="text-amber-300 text-xs sm:text-[13px] font-semibold hover:underline py-1 flex items-center gap-1.5"
-                >
-                  <Crown className="w-3.5 h-3.5 fill-current" />
-                  <span>Ver VIP Médico + Laudos HC (R$ 249,90)</span>
-                </button>
-
-                <button 
-                  onClick={() => navigate('/dashboard')}
-                  className="text-[#8A8A9E] text-xs sm:text-[13px] font-medium hover:text-white transition-colors underline decoration-white/20 underline-offset-4 py-1"
-                >
-                  Pular por enquanto e ir para o painel
-                </button>
-              </>
-            )}
-          </div>
-        ) : (
-          /* STEP 3 (Checkout): Finalizar Pagamento */
-          <div className="w-full flex flex-col items-center">
-            <Button 
-              className="w-full h-14 text-lg font-bold bg-mecura-neon text-black shadow-[0_0_30px_rgba(166,255,0,0.3)] hover:shadow-[0_0_40px_rgba(166,255,0,0.45)] transition-all flex items-center justify-center gap-2"
-              onClick={handlePayment}
-              isLoading={isLoading}
-              disabled={!paymentMethod}
-            >
-              {paymentMethod === 'card' 
-                ? `Pagar R$ ${finalPrice.toFixed(2).replace('.', ',')} no Cartão` 
-                : `Gerar Pix de R$ ${finalPrice.toFixed(2).replace('.', ',')}`}
-            </Button>
-
-            <button 
-              onClick={() => {
-                setStep('evolution');
-                scrollToTop();
-              }}
-              className="text-[#8A8A9E] text-[13px] font-medium hover:text-white transition-colors underline decoration-white/20 underline-offset-4 py-1.5 mt-1"
-            >
-              Voltar e alterar opções de plano
-            </button>
-
-            <button 
-              onClick={() => navigate('/dashboard')}
-              className="text-[#8A8A9E] text-[13px] font-medium hover:text-white transition-colors underline decoration-white/20 underline-offset-4 py-1"
-            >
-              Pular por enquanto e ir para o painel
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowLegalModal(true)}
-              className="text-[10px] text-[#8A8A9E]/60 hover:text-[#8A8A9E] transition-colors mt-1 font-mono"
-            >
-              {INSTITUTIONAL_INFO.companyName} • CNPJ {INSTITUTIONAL_INFO.cnpj} • Termos & LGPD
-            </button>
-          </div>
-        )}
+              <button
+                type="button"
+                onClick={() => openLegalTab('conselhos')}
+                className="text-[10px] text-[#8A8A9E]/70 hover:text-[#8A8A9E] transition-colors mt-0.5 font-mono cursor-pointer"
+              >
+                {INSTITUTIONAL_INFO.companyName} • CNPJ {INSTITUTIONAL_INFO.cnpj} • Conselhos & TCLE
+              </button>
+            </div>
+          )}
+        </div>
       </motion.div>
 
       <LegalInfoModal
         isOpen={showLegalModal}
         onClose={() => setShowLegalModal(false)}
+        initialTab={legalModalTab}
       />
 
-      {/* Success & Error Notification Modals (evita window.alert) */}
+      {/* Toasts & Modals (sem window.alert) */}
       <AnimatePresence>
         {errorToast && (
           <motion.div
@@ -2218,23 +1857,33 @@ export function CheckoutScreen() {
           >
             <AlertTriangle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
             <div className="flex-1 text-xs leading-relaxed font-medium">{errorToast}</div>
-            <button
-              type="button"
-              onClick={() => setErrorToast(null)}
-              className="text-red-300 hover:text-white p-1"
-            >
+            <button type="button" onClick={() => setErrorToast(null)} className="text-red-300 hover:text-white p-1 cursor-pointer">
+              <X className="w-4 h-4" />
+            </button>
+          </motion.div>
+        )}
+        {infoToast && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 20 }}
+            className="fixed top-6 left-4 right-4 z-50 max-w-md mx-auto bg-[#151822]/95 border border-mecura-neon/40 text-white px-4 py-3.5 rounded-2xl shadow-2xl flex items-start gap-3"
+          >
+            <Info className="w-5 h-5 text-mecura-neon shrink-0 mt-0.5" />
+            <div className="flex-1 text-xs leading-relaxed font-medium">{infoToast}</div>
+            <button type="button" onClick={() => setInfoToast(null)} className="text-[#9A9AB5] hover:text-white p-1 cursor-pointer">
               <X className="w-4 h-4" />
             </button>
           </motion.div>
         )}
         {successToast && (
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
           >
-            <motion.div 
+            <motion.div
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
@@ -2244,9 +1893,7 @@ export function CheckoutScreen() {
                 <CheckCircle2 className="w-10 h-10 stroke-[2.5]" />
               </div>
               <h3 className="text-xl font-bold text-white mb-2">Pagamento Confirmado!</h3>
-              <p className="text-mecura-silver text-sm mb-4 leading-relaxed">
-                {successToast}
-              </p>
+              <p className="text-mecura-silver text-sm mb-4 leading-relaxed">{successToast}</p>
               <div className="w-6 h-6 border-2 border-mecura-neon border-t-transparent rounded-full animate-spin" />
             </motion.div>
           </motion.div>
@@ -2255,5 +1902,3 @@ export function CheckoutScreen() {
     </div>
   );
 }
-
-

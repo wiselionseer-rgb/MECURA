@@ -17,14 +17,11 @@ export function isCompletePackagePlan(opts: {
 
   const name = (opts.planName || '').trim().toLowerCase();
   if (
-    name.includes('completo') ||
-    name.includes('360') ||
-    ((name.includes('médico') || name.includes('medico')) && name.includes('psic'))
+    name.includes('plano completo') ||
+    name.includes('completo 360') ||
+    name.includes('completo vip') ||
+    ((name.includes('médico') || name.includes('medico')) && name.includes('psic') && name.includes('360'))
   ) {
-    return true;
-  }
-
-  if (typeof opts.price === 'number' && opts.price > COMPLETE_PLAN_COMMISSION_CAP + 0.01) {
     return true;
   }
 

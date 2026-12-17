@@ -26,7 +26,12 @@ import {
   Gift,
   Building2,
   Download,
-  User
+  User,
+  FlaskConical,
+  HelpCircle,
+  BadgeCheck,
+  Send,
+  Pill
 } from 'lucide-react';
 import { FLOWERMED_PRODUCTS } from '../data/flowermedCatalog';
 import { FLOWER_EXTRACTIONS_PRODUCTS } from '../data/flowerExtractionsCatalog';
@@ -44,6 +49,7 @@ function WhatsAppIcon({ className = "w-5 h-5" }: { className?: string }) {
 
 const SHIPPING_FEE_USD = 36.00;
 const FIXED_IMPORT_TAX_BRL = 39.90;
+const PHARMACIST_WHATSAPP = '553592621925';
 
 export function PharmacyScreen() {
   const navigate = useNavigate();
@@ -152,8 +158,11 @@ export function PharmacyScreen() {
     ))
   );
 
+  const [activeTab, setActiveTab] = useState<'medicamentos' | 'farmaceutico'>('medicamentos');
   const [step, setStep] = useState<1 | 2>(1);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [selectedDoubtTopic, setSelectedDoubtTopic] = useState<string>('Dúvida sobre posologia, gotas e horários');
+  const [customDoubtText, setCustomDoubtText] = useState<string>('');
   
   // Extract prescribed items from messages & classify accurately
   const prescriptionItems = useMemo(() => {
@@ -599,9 +608,8 @@ ${addressText}
 
 Olá! Meu pedido já foi montado e aprovado na minha Farmácia do aplicativo. Gostaria de confirmar a solicitação do pedido e finalizar o envio! ✨`;
 
-      const targetWhats = (approvedOrder.whatsappNumber || '5566996280883').replace(/\D/g, '') || '5566996280883';
-      const whatsappUrl = `https://wa.me/${targetWhats}?text=${encodeURIComponent(message)}`;
-      window.open(whatsappUrl, '_blank');
+      const whatsappUrl = `https://wa.me/${PHARMACIST_WHATSAPP}?text=${encodeURIComponent(message)}`;
+      window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
 
       await updatePharmacyOrderStatus(approvedOrder.id, 'requested', {
         items: updatedItems,
@@ -614,7 +622,7 @@ Olá! Meu pedido já foi montado e aprovado na minha Farmácia do aplicativo. Go
       return;
     }
 
-    const baseItems = importedItems.length > 0 ? importedItems : associacaoItems;
+    const baseItems = [...importedItems, ...associacaoItems];
     const activeItemsToOrder = baseItems.filter(item => getItemQty(item.id, 1) > 0);
     if (activeItemsToOrder.length === 0) {
       return;
@@ -622,25 +630,107 @@ Olá! Meu pedido já foi montado e aprovado na minha Farmácia do aplicativo. Go
 
     const itemsText = activeItemsToOrder.map(item => {
       const qty = getItemQty(item.id, 1);
-      return `• *${qty}x* ${item.name} (${item.brand || 'GreenBudz'})`;
-    }).join('\n');
+      const originTag = item.isAssociacao ? '🇧🇷 Nacional' : '🇺🇸 Importado';
+      const dosagePart = item.dosage && item.dosage.length > 0 ? `\n   ↳ _Posologia: ${item.dosage.join(' ')}_` : '';
+      return `• *${qty}x* ${item.name} (${item.brand || 'Prescrito'} • ${originTag})${dosagePart}`;
+    }).join('\n\n');
 
-    const message = `🌿 *SOLICITAÇÃO DE PEDIDO - MEDICAMENTOS PRESCRITOS* 🌿
+    const message = `🌿 *SOLICITAÇÃO DE MEDICAMENTOS — FARMÁCIA CLÍNICA MECURA* 🌿
 
 👤 *DADOS DO PACIENTE:*
 ${patientInfo}
+🧪 *Farmacêutico Responsável:* André Vilela (CRF-SP 126082)
 
-📦 *MEDICAMENTOS PRESCRITOS:*
+📦 *MEDICAMENTOS ESCOLHIDOS:*
 ${itemsText}
 
 🚚 *ENDEREÇO DE ENTREGA:*
 ${addressText}
 
-Olá! Gostaria de confirmar a solicitação do meu pedido de medicamentos prescritos e receber as orientações de finalização e envio! ✨`;
+Olá! Gostaria de confirmar a solicitação dos medicamentos escolhidos na minha Farmácia do aplicativo e receber as orientações de finalização e envio! ✨`;
 
-    const whatsappUrl = `https://wa.me/5566996280883?text=${encodeURIComponent(message)}`;
-    window.open(whatsappUrl, '_blank');
+    const whatsappUrl = `https://wa.me/${PHARMACIST_WHATSAPP}?text=${encodeURIComponent(message)}`;
+    window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
     navigate('/dashboard');
+  };
+
+  const PHARMACIST_DOUBT_TOPICS = [
+    'Dúvida sobre posologia, gotas e horários',
+    'Interação com outros medicamentos que uso',
+    'Diferença entre Nacional (Associação) e Importado',
+    'Como solicitar meus medicamentos com a receita',
+    'Acompanhamento Exclusivo ou Laudo Quantitativo'
+  ];
+
+  const getActiveChosenItemsList = () => {
+    if (hasApprovedOrder && approvedOrder) {
+      return approvedOrder.items
+        .map(it => ({
+          id: it.id,
+          name: it.name,
+          brand: it.brand,
+          origin: it.origin || 'Prescrito',
+          qty: getItemQty(it.id, it.unitQuantity ?? 1),
+          dosage: it.dosage
+        }))
+        .filter(it => it.qty > 0);
+    }
+    return [...importedItems, ...associacaoItems]
+      .map(it => ({
+        id: it.id,
+        name: it.name,
+        brand: it.brand || (it.isAssociacao ? 'Associação Nacional' : 'Importado'),
+        origin: it.isAssociacao ? 'Nacional' : 'Importado',
+        qty: getItemQty(it.id, 1),
+        dosage: it.dosage
+      }))
+      .filter(it => it.qty > 0);
+  };
+
+  const handleSendPharmacistDoubt = (customOverride?: string) => {
+    const pName = approvedOrder?.patientName || userName || 'Paciente';
+    const pCpf = approvedOrder?.patientCpf || userCpf || '';
+    const pPhone = approvedOrder?.patientPhone || userPhone || '';
+    const chosenItems = getActiveChosenItemsList();
+    const itemsBlock = chosenItems.length > 0
+      ? `\n\n💊 *MEDICAMENTOS NA MINHA FARMÁCIA:*\n${chosenItems.map(it => `• *${it.qty}x* ${it.name} (${it.brand})`).join('\n')}`
+      : '';
+
+    const noteText = (customOverride ?? customDoubtText).trim();
+    const message = `🧪 *ATENDIMENTO FARMACÊUTICO CLÍNICO — ANDRÉ VILELA (CRF-SP 126082)* 🌿
+
+👤 *Paciente:* ${pName}${pCpf ? `\n🆔 *CPF:* ${pCpf}` : ''}${pPhone ? `\n📱 *Telefone:* ${pPhone}` : ''}
+
+❓ *Assunto / Dúvida:* ${selectedDoubtTopic}${noteText ? `\n📝 *Detalhes:* ${noteText}` : ''}${itemsBlock}
+
+Olá, Farmacêutico André! Estou entrando em contato pela área da Farmácia do aplicativo Mecura para tirar uma dúvida e receber orientação farmacêutica.`;
+
+    window.open(`https://wa.me/${PHARMACIST_WHATSAPP}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleRequestMedicationsToPharmacist = async () => {
+    const chosenItems = getActiveChosenItemsList();
+    if (chosenItems.length > 0) {
+      await handleSendWhatsAppOrder();
+      return;
+    }
+    const pName = approvedOrder?.patientName || userName || 'Paciente';
+    const pCpf = approvedOrder?.patientCpf || userCpf || '';
+    const message = `🧪 *SOLICITAÇÃO DE MEDICAMENTOS — FARMACÊUTICO ANDRÉ VILELA (CRF-SP 126082)* 🌿
+
+👤 *Paciente:* ${pName}${pCpf ? `\n🆔 *CPF:* ${pCpf}` : ''}
+
+Olá, Farmacêutico André! Gostaria de solicitar orientação para liberação e aquisição dos meus medicamentos através da Farmácia Mecura.`;
+    window.open(`https://wa.me/${PHARMACIST_WHATSAPP}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleOpenPharmacistServiceCheckout = (serviceId: 'farmaceutico_acompanhamento' | 'farmaceutico_laudo_tecnico') => {
+    try {
+      localStorage.setItem('mecura_selected_services', JSON.stringify([serviceId]));
+    } catch {
+      // ignore storage error
+    }
+    navigate('/checkout');
   };
 
   const handleDownloadPrescription = async () => {
@@ -705,6 +795,55 @@ Olá! Gostaria de confirmar a solicitação do meu pedido de medicamentos prescr
       exit={{ opacity: 0, x: -20 }}
       className="space-y-6 pb-48 sm:pb-56"
     >
+      {/* Compact Clinical Pharmacist Card at Top of Medications Tab */}
+      <div className="bg-gradient-to-br from-[#0A1822] via-[#0E141C] to-[#12121A] border border-cyan-500/30 rounded-[22px] p-4 shadow-[0_0_24px_rgba(6,182,212,0.08)] relative overflow-hidden">
+        <div className="absolute -right-8 -top-8 w-28 h-28 bg-cyan-500/10 blur-2xl rounded-full pointer-events-none" />
+        <div className="flex items-center gap-3.5 relative z-10">
+          <div className="w-14 h-14 rounded-2xl overflow-hidden border-2 border-cyan-400/50 bg-[#0A131A] shrink-0 shadow-md">
+            <img
+              src="/assets/aistudio/farmacann_andre_DJDFzOwObgC_0f5018fa.jpg"
+              alt="André Vilela — Farmacêutico Clínico"
+              className="w-full h-full object-cover object-[18%_16%] scale-125"
+            />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-400/30 text-[9px] font-extrabold uppercase tracking-wider text-cyan-300 mb-1">
+              <FlaskConical className="w-3 h-3" />
+              <span>Farmacêutico Clínico Disponível</span>
+            </div>
+            <h4 className="text-sm font-bold text-white leading-tight truncate">
+              André Vilela
+            </h4>
+            <p className="text-[11px] text-cyan-200/80 font-mono">
+              CRF-SP 126082 • Orientação & Dispensação
+            </p>
+          </div>
+        </div>
+
+        <p className="text-[11px] text-[#B4C0CC] mt-2.5 leading-relaxed relative z-10">
+          Tire dúvidas sobre seus medicamentos, posologia, interações ou solicite seu pedido diretamente com nosso farmacêutico clínico.
+        </p>
+
+        <div className="grid grid-cols-2 gap-2 mt-3 relative z-10">
+          <button
+            type="button"
+            onClick={() => setActiveTab('farmaceutico')}
+            className="py-2.5 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+            <span>Dúvidas & Contato</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleRequestMedicationsToPharmacist}
+            className="py-2.5 px-3 rounded-xl bg-[#25D366] hover:bg-[#20ba59] text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-[0_0_15px_rgba(37,211,102,0.25)] transition-all cursor-pointer"
+          >
+            <WhatsAppIcon className="w-4 h-4 fill-current" />
+            <span>Solicitar no Zap</span>
+          </button>
+        </div>
+      </div>
+
       {/* Trust Banner */}
       <div className="bg-gradient-to-r from-[#1A2E1A] to-[#121A12] border border-mecura-neon/20 rounded-2xl p-4 flex items-start gap-4 shadow-[0_0_20px_rgba(166,255,0,0.05)] relative overflow-hidden">
         <div className="absolute -right-4 -top-4 w-24 h-24 bg-mecura-neon/10 blur-2xl rounded-full" />
@@ -713,11 +852,11 @@ Olá! Gostaria de confirmar a solicitação do meu pedido de medicamentos prescr
         </div>
         <div className="relative z-10">
           <h4 className="text-white font-bold text-sm flex items-center gap-2">
-            Importação Legalizada Anvisa
+            Dispensação Assistida & Importação ANVISA
             <ShieldCheck className="w-4 h-4 text-mecura-neon" />
           </h4>
           <p className="text-[#8A8A9E] text-xs mt-1 leading-relaxed">
-            Produtos originais dos EUA. Vendido e entregue por <strong className="text-white">GreenBudz / Flowermed</strong>. Cuidamos de todo o processo alfandegário com taxa fixa.
+            Medicamentos nacionais (Associações) e importados (<strong className="text-white">GreenBudz / Flowermed</strong>) com conferência farmacêutica e suporte completo na liberação ANVISA.
           </p>
         </div>
       </div>
@@ -1218,19 +1357,19 @@ Olá! Gostaria de confirmar a solicitação do meu pedido de medicamentos prescr
 
         {/* Card de Download Direto da Receita Médica Oficial quando o médico enviou PDF assinado */}
         {hasPrescriptionAttached && (
-          <div className="bg-[#121A16] border border-emerald-500/30 rounded-[24px] p-5 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-lg">
-            <div className="flex items-center gap-3.5 text-left">
-              <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center flex-shrink-0 text-emerald-400">
-                <FileText className="w-6 h-6" />
+          <div className="bg-[#121A16] border border-emerald-500/30 rounded-[24px] p-4 flex flex-col gap-3.5 shadow-lg">
+            <div className="flex items-center gap-3 text-left">
+              <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center flex-shrink-0 text-emerald-400">
+                <FileText className="w-5 h-5" />
               </div>
-              <div>
+              <div className="min-w-0 flex-1">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block">
                   Documento Oficial Disponível
                 </span>
-                <h4 className="text-white font-bold text-sm">
+                <h4 className="text-white font-bold text-sm leading-snug">
                   {prescriptionMsg?.attachment?.title || 'Receita Médica Digital Assinada (PDF)'}
                 </h4>
-                <p className="text-xs text-mecura-silver">
+                <p className="text-xs text-mecura-silver mt-0.5">
                   Baixe o arquivo PDF oficial da sua prescrição médica.
                 </p>
               </div>
@@ -1239,7 +1378,7 @@ Olá! Gostaria de confirmar a solicitação do meu pedido de medicamentos prescr
               type="button"
               onClick={handleDownloadPrescription}
               disabled={isDownloadingPdf}
-              className="w-full sm:w-auto px-5 py-3 bg-mecura-neon hover:bg-[#b5ff33] text-[#0A0A0F] font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(166,255,0,0.25)] transition-all cursor-pointer flex-shrink-0"
+              className="w-full px-4 py-3 bg-mecura-neon hover:bg-[#b5ff33] text-[#0A0A0F] font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(166,255,0,0.25)] transition-all cursor-pointer"
             >
               <Download className="w-4 h-4" />
               <span>{isDownloadingPdf ? 'Baixando PDF...' : 'Baixar Receita (PDF)'}</span>
@@ -1249,17 +1388,17 @@ Olá! Gostaria de confirmar a solicitação do meu pedido de medicamentos prescr
 
         {/* Empty state */}
         {!hasApprovedOrder && !hasImportedItems && !hasAssociacaoItems && !hasPrescriptionAttached && (
-          <div className="bg-[#12121A] border border-mecura-elevated rounded-[24px] p-8 text-center space-y-4 shadow-xl">
-            <div className="w-16 h-16 rounded-full bg-mecura-surface flex items-center justify-center mx-auto text-mecura-silver border border-white/5">
-              <Package className="w-8 h-8 opacity-60" />
+          <div className="bg-[#12121A] border border-mecura-elevated rounded-[24px] p-6 text-center space-y-4 shadow-xl">
+            <div className="w-14 h-14 rounded-full bg-mecura-surface flex items-center justify-center mx-auto text-mecura-silver border border-white/5">
+              <Package className="w-7 h-7 opacity-60" />
             </div>
             <div className="space-y-1">
-              <h4 className="text-white font-bold text-lg">Nenhum Medicamento Prescrito Ainda</h4>
+              <h4 className="text-white font-bold text-base">Nenhum Medicamento Prescrito Ainda</h4>
               <p className="text-xs text-mecura-silver max-w-md mx-auto leading-relaxed">
                 A sua farmácia personalizada é individualizada e será liberada assim que o médico emitir a sua receita oficial ou a equipe aprovar seu pedido pós-consulta.
               </p>
             </div>
-            <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3 max-w-sm mx-auto">
+            <div className="pt-1 flex flex-col items-center justify-center gap-2.5 w-full">
               {!hasPaidConsultation ? (
                 <button
                   type="button"
@@ -1279,12 +1418,20 @@ Olá! Gostaria de confirmar a solicitação do meu pedido de medicamentos prescr
               )}
               <button
                 type="button"
-                onClick={() => navigate('/dashboard')}
-                className="w-full py-3 bg-white/5 hover:bg-white/10 text-white font-bold text-xs rounded-xl border border-white/10 transition-all cursor-pointer"
+                onClick={() => setActiveTab('farmaceutico')}
+                className="w-full py-3 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 font-bold text-xs rounded-xl border border-cyan-400/35 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
               >
-                Voltar ao Painel
+                <FlaskConical className="w-4 h-4" />
+                <span>Falar com Farmacêutico</span>
               </button>
             </div>
+            <button
+              type="button"
+              onClick={() => navigate('/dashboard')}
+              className="text-xs font-semibold text-mecura-silver hover:text-white underline underline-offset-4 cursor-pointer"
+            >
+              Voltar ao Painel do Paciente
+            </button>
           </div>
         )}
       </div>
@@ -1449,52 +1596,355 @@ Olá! Gostaria de confirmar a solicitação do meu pedido de medicamentos prescr
     </motion.div>
   );
 
+  const renderPharmacistHub = () => {
+    const chosenItems = getActiveChosenItemsList();
+    return (
+      <motion.div
+        key="farmaceutico-hub"
+        initial={{ opacity: 0, x: 20 }}
+        animate={{ opacity: 1, x: 0 }}
+        exit={{ opacity: 0, x: -20 }}
+        className="space-y-5 pb-20"
+      >
+        {/* Pharmacist Official Profile Hero */}
+        <div className="bg-gradient-to-b from-[#0C1D28] via-[#101622] to-[#12121A] border border-cyan-500/35 rounded-[26px] p-5 shadow-[0_0_30px_rgba(6,182,212,0.12)] relative overflow-hidden">
+          <div className="absolute -right-10 -top-10 w-36 h-36 bg-cyan-400/10 blur-3xl rounded-full pointer-events-none" />
+          <div className="flex items-start gap-4 relative z-10">
+            <div className="w-20 h-20 rounded-2xl overflow-hidden border-2 border-cyan-400/60 bg-[#0A131A] shrink-0 shadow-lg">
+              <img
+                src="/assets/aistudio/farmacann_andre_DJDFzOwObgC_0f5018fa.jpg"
+                alt="André Vilela — Farmacêutico Clínico"
+                className="w-full h-full object-cover object-[18%_16%] scale-125"
+              />
+            </div>
+            <div className="flex-1 min-w-0">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-400/30 text-[10px] font-extrabold uppercase tracking-wider text-cyan-300 mb-1.5">
+                <BadgeCheck className="w-3.5 h-3.5" />
+                <span>Farmacêutico Clínico</span>
+              </span>
+              <h2 className="text-lg font-serif font-bold text-white leading-tight">
+                André Vilela
+              </h2>
+              <p className="text-xs font-mono text-cyan-300 font-semibold mt-0.5">
+                CRF-SP 126082
+              </p>
+              <p className="text-[11px] text-[#B4C0CC] mt-1.5 leading-snug">
+                Farmacêutico & Consultor Canábico • Orientação farmacoterapêutica, segurança posológica e assistência na solicitação dos seus medicamentos.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 mt-4 pt-3.5 border-t border-white/10 text-center relative z-10">
+            <div className="bg-black/35 border border-white/10 rounded-xl p-2">
+              <span className="text-[10px] font-bold text-cyan-300 block">Posologia</span>
+              <span className="text-[10px] text-[#9A9AB5]">Gotas & Horários</span>
+            </div>
+            <div className="bg-black/35 border border-white/10 rounded-xl p-2">
+              <span className="text-[10px] font-bold text-cyan-300 block">Interações</span>
+              <span className="text-[10px] text-[#9A9AB5]">Revisão Segura</span>
+            </div>
+            <div className="bg-black/35 border border-white/10 rounded-xl p-2">
+              <span className="text-[10px] font-bold text-cyan-300 block">Dispensação</span>
+              <span className="text-[10px] text-[#9A9AB5]">Nac. & Imp.</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Section 1: Solicitar Medicamentos Escolhidos com o Farmacêutico */}
+        <div className="bg-[#12121A] border border-mecura-neon/30 rounded-[24px] p-5 space-y-4 shadow-lg">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-mecura-neon block">
+                Solicitação Assistida no WhatsApp
+              </span>
+              <h3 className="text-base font-bold text-white mt-0.5">
+                Solicitar Meus Medicamentos
+              </h3>
+              <p className="text-xs text-[#9A9AB5] mt-0.5 leading-relaxed">
+                Envie os produtos selecionados na aba <strong className="text-white">Meus Medicamentos</strong> diretamente para o atendimento farmacêutico no WhatsApp.
+              </p>
+            </div>
+            <div className="w-10 h-10 rounded-xl bg-mecura-neon/15 border border-mecura-neon/30 flex items-center justify-center text-mecura-neon shrink-0">
+              <Pill className="w-5 h-5" />
+            </div>
+          </div>
+
+          {chosenItems.length > 0 ? (
+            <div className="bg-[#0A0A0F] border border-white/10 rounded-2xl p-3.5 space-y-2">
+              <div className="flex items-center justify-between text-[10px] uppercase tracking-wider font-bold text-[#8A8A9E] pb-1 border-b border-white/5">
+                <span>Produtos Selecionados ({chosenItems.reduce((s, i) => s + i.qty, 0)})</span>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('medicamentos')}
+                  className="text-mecura-neon hover:underline cursor-pointer"
+                >
+                  Ajustar quantidades
+                </button>
+              </div>
+              {chosenItems.map((it) => (
+                <div key={it.id} className="flex items-center justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <span className="font-bold text-mecura-neon mr-1.5">{it.qty}x</span>
+                    <span className="text-white font-medium">{it.name}</span>
+                  </div>
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-white/5 border border-white/10 text-[#9A9AB5] shrink-0">
+                    {it.origin}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="bg-[#0A0A0F] border border-white/10 rounded-2xl p-3.5 text-xs text-[#9A9AB5] leading-relaxed">
+              Você ainda não possui itens selecionados na sua receita. Caso já tenha receita ou queira orientação sobre como liberar seus medicamentos, fale diretamente com o farmacêutico abaixo.
+            </div>
+          )}
+
+          <div className="flex flex-col gap-2.5">
+            <button
+              type="button"
+              onClick={handleRequestMedicationsToPharmacist}
+              className="w-full py-3.5 px-4 rounded-2xl bg-[#25D366] hover:bg-[#20ba59] text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(37,211,102,0.3)] transition-all cursor-pointer"
+            >
+              <WhatsAppIcon className="w-5 h-5 fill-current" />
+              <span>
+                {chosenItems.length > 0
+                  ? 'Enviar Produtos Escolhidos no WhatsApp'
+                  : 'Solicitar Orientação de Medicamentos no Zap'}
+              </span>
+            </button>
+            {chosenItems.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('medicamentos');
+                  setStep(2);
+                }}
+                className="w-full py-3 px-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+              >
+                <MapPin className="w-4 h-4 text-mecura-neon" />
+                <span>Preencher Endereço Antes de Enviar</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Section 2: Tirar Dúvidas com o Farmacêutico */}
+        <div className="bg-[#12121A] border border-cyan-500/30 rounded-[24px] p-5 space-y-4 shadow-lg">
+          <div>
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300 block">
+              Contato Direto • Dúvidas Farmacêuticas
+            </span>
+            <h3 className="text-base font-bold text-white mt-0.5">
+              Tire sua Dúvida com o Farmacêutico
+            </h3>
+            <p className="text-xs text-[#9A9AB5] mt-0.5 leading-relaxed">
+              Escolha o assunto abaixo ou escreva sua pergunta para enviar diretamente ao atendimento farmacêutico.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {PHARMACIST_DOUBT_TOPICS.map((topic) => {
+              const active = selectedDoubtTopic === topic;
+              return (
+                <button
+                  key={topic}
+                  type="button"
+                  onClick={() => setSelectedDoubtTopic(topic)}
+                  className={`text-left text-[11px] font-semibold px-3 py-2 rounded-xl border transition-all cursor-pointer ${
+                    active
+                      ? 'bg-cyan-500/20 border-cyan-400 text-white shadow-[0_0_12px_rgba(6,182,212,0.2)]'
+                      : 'bg-[#0A0A0F] border-white/10 text-[#A0A0B8] hover:border-white/25 hover:text-white'
+                  }`}
+                >
+                  {topic}
+                </button>
+              );
+            })}
+          </div>
+
+          <div>
+            <label className="block text-[10px] font-bold uppercase tracking-wider text-[#8A8A9E] mb-1.5">
+              Sua dúvida ou mensagem adicional (opcional)
+            </label>
+            <textarea
+              rows={3}
+              value={customDoubtText}
+              onChange={(e) => setCustomDoubtText(e.target.value)}
+              placeholder="Ex: Já tomo outro remédio para ansiedade, posso usar junto? Ou tenho dúvida sobre a quantidade de gotas..."
+              className="w-full bg-[#0A0A0F] border border-[#2A2A3A] rounded-xl px-3.5 py-3 text-xs text-white placeholder:text-[#55556A] focus:outline-none focus:border-cyan-400 transition-colors resize-none"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => handleSendPharmacistDoubt()}
+            className="w-full py-3.5 px-4 rounded-2xl bg-cyan-400 hover:bg-cyan-300 text-[#071218] font-black text-sm flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(34,211,238,0.25)] transition-all cursor-pointer"
+          >
+            <Send className="w-4 h-4" />
+            <span>Enviar Dúvida ao Farmacêutico no WhatsApp</span>
+          </button>
+        </div>
+
+        {/* Section 3: Serviços Clínicos Individuais do Farmacêutico */}
+        <div className="bg-[#12121A] border border-white/10 rounded-[24px] p-5 space-y-3.5">
+          <div>
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300 block">
+              Serviços Individuais — Farmácia Clínica
+            </span>
+            <h3 className="text-sm font-bold text-white mt-0.5">
+              Acompanhamento Exclusivo & Laudos Farmacêuticos
+            </h3>
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="bg-[#0A0A0F] border border-cyan-500/25 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h4 className="text-xs font-bold text-white leading-snug">
+                  Acompanhamento Terapêutico Exclusivo
+                </h4>
+                <p className="text-[11px] text-[#9A9AB5] mt-0.5 leading-snug">
+                  Revisão de interações, titulação e suporte contínuo com André Vilela.
+                </p>
+                <span className="text-xs font-black text-cyan-300 block mt-1">R$ 165,00</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleOpenPharmacistServiceCheckout('farmaceutico_acompanhamento')}
+                className="px-3 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 font-bold text-[11px] shrink-0 cursor-pointer transition-colors"
+              >
+                Contratar
+              </button>
+            </div>
+
+            <div className="bg-[#0A0A0F] border border-cyan-500/25 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h4 className="text-xs font-bold text-white leading-snug">
+                  Laudo Técnico Quantitativo / Complementar
+                </h4>
+                <p className="text-[11px] text-[#9A9AB5] mt-0.5 leading-snug">
+                  Cálculo farmacotécnico de concentrações e equivalências (CRF-SP 126082).
+                </p>
+                <span className="text-xs font-black text-cyan-300 block mt-1">R$ 350,00</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleOpenPharmacistServiceCheckout('farmaceutico_laudo_tecnico')}
+                className="px-3 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-cyan-200 font-bold text-[11px] shrink-0 cursor-pointer transition-colors"
+              >
+                Contratar
+              </button>
+            </div>
+          </div>
+
+          <p className="text-[10px] text-[#7D7D94] leading-relaxed pt-1 border-t border-white/5">
+            Atuação clínica farmacêutica regulamentada pela Lei nº 13.021/2014 e Resolução CFF nº 585/2013. A orientação farmacêutica complementa o cuidado e não substitui consulta ou prescrição médica.
+          </p>
+        </div>
+      </motion.div>
+    );
+  };
+
   const totalItemsSelectedCount = hasApprovedOrder && approvedOrder
     ? approvedOrder.items.reduce((acc, item) => acc + getItemQty(item.id, item.unitQuantity ?? 1), 0)
-    : (importedItems.length > 0 ? importedItems : associacaoItems).reduce((acc, item) => acc + getItemQty(item.id, 1), 0);
+    : [...importedItems, ...associacaoItems].reduce((acc, item) => acc + getItemQty(item.id, 1), 0);
 
   return (
     <div className="min-h-screen bg-[#000000] text-white">
       {/* Top Header */}
-      <div className="sticky top-0 z-40 bg-[#000000]/80 backdrop-blur-xl border-b border-[#1A1A26]">
+      <div className="sticky top-0 z-40 bg-[#000000]/85 backdrop-blur-xl border-b border-[#1A1A26]">
         <div className="max-w-md mx-auto px-4 h-16 flex items-center justify-between">
           <button 
             onClick={() => {
               if (step > 1) setStep((step - 1) as any);
+              else if (activeTab === 'farmaceutico') setActiveTab('medicamentos');
               else navigate('/dashboard');
             }}
-            className="w-10 h-10 rounded-full bg-[#161622] border border-[#262636] flex items-center justify-center text-white hover:bg-[#202030] transition-colors"
+            className="w-10 h-10 rounded-full bg-[#161622] border border-[#262636] flex items-center justify-center text-white hover:bg-[#202030] transition-colors cursor-pointer"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
           <div className="text-center">
             <h1 className="font-serif font-bold text-base tracking-wide">
-              {hasApprovedOrder ? 'Seu Pedido Aprovado' : 'Prescrição Médica'}
+              {activeTab === 'farmaceutico'
+                ? 'Farmacêutico Clínico'
+                : hasApprovedOrder
+                  ? 'Farmácia • Pedido Aprovado'
+                  : 'Farmácia & Medicamentos'}
             </h1>
             <span className="text-[10px] text-mecura-neon font-medium block">
-              {hasApprovedOrder ? 'Pronto para Solicitação no WhatsApp' : 'Medicamentos Prescritos na Consulta'}
+              {activeTab === 'farmaceutico'
+                ? 'André Vilela • CRF-SP 126082'
+                : hasApprovedOrder
+                  ? 'Pronto para Solicitação no WhatsApp'
+                  : 'Seus Medicamentos & Suporte Farmacêutico'}
             </span>
           </div>
           <button
             onClick={() => navigate('/dashboard')}
-            className="w-10 h-10 rounded-full bg-[#161622] border border-mecura-neon/30 flex items-center justify-center text-mecura-neon hover:bg-mecura-neon/10 transition-colors"
+            className="w-10 h-10 rounded-full bg-[#161622] border border-mecura-neon/30 flex items-center justify-center text-mecura-neon hover:bg-mecura-neon/10 transition-colors cursor-pointer"
             title="Acessar Área do Paciente"
           >
             <User className="w-4 h-4" />
           </button>
         </div>
+
+        {/* 2-Tab Navigation Switcher (Visible on Step 1) */}
+        {step === 1 && (
+          <div className="max-w-md mx-auto px-4 pb-3">
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#111119] border border-white/10">
+              <button
+                type="button"
+                onClick={() => setActiveTab('medicamentos')}
+                className={`py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  activeTab === 'medicamentos'
+                    ? 'bg-mecura-neon text-black shadow-[0_0_15px_rgba(166,255,0,0.25)]'
+                    : 'text-[#A0A0B8] hover:text-white'
+                }`}
+              >
+                <Package className="w-3.5 h-3.5" />
+                <span>Meus Medicamentos</span>
+                {totalItemsSelectedCount > 0 && (
+                  <span
+                    className={`text-[10px] px-1.5 py-0.5 rounded-md font-black ${
+                      activeTab === 'medicamentos' ? 'bg-black/20 text-black' : 'bg-white/10 text-white'
+                    }`}
+                  >
+                    {totalItemsSelectedCount}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('farmaceutico')}
+                className={`py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  activeTab === 'farmaceutico'
+                    ? 'bg-cyan-400 text-[#061218] shadow-[0_0_15px_rgba(34,211,238,0.25)]'
+                    : 'text-[#A0A0B8] hover:text-white'
+                }`}
+              >
+                <FlaskConical className="w-3.5 h-3.5" />
+                <span>Farmacêutico</span>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
-      <div className="max-w-md mx-auto px-4 pt-6">
-        {(hasApprovedOrder || hasImportedItems || hasAssociacaoItems) && renderStepIndicator()}
+      <div className="max-w-md mx-auto px-4 pt-5">
+        {activeTab === 'medicamentos' && (hasApprovedOrder || hasImportedItems || hasAssociacaoItems) && renderStepIndicator()}
 
         <AnimatePresence mode="wait">
-          {step === 1 && renderCart()}
-          {step === 2 && renderAddress()}
+          {activeTab === 'farmaceutico' && step === 1 ? (
+            renderPharmacistHub()
+          ) : step === 1 ? (
+            renderCart()
+          ) : (
+            renderAddress()
+          )}
         </AnimatePresence>
 
-        {/* Sticky Bottom Action Bar */}
-        {(hasApprovedOrder || hasImportedItems || hasAssociacaoItems) ? (
+        {/* Sticky Bottom Action Bar (Meus Medicamentos / Address Step) */}
+        {(activeTab === 'medicamentos' || step === 2) && (hasApprovedOrder || hasImportedItems || hasAssociacaoItems) ? (
           <div className="fixed bottom-0 left-0 right-0 z-50 p-4 pointer-events-none">
             <div className="max-w-md mx-auto pointer-events-auto">
               <div className="bg-[#161622]/95 backdrop-blur-xl border border-[#262636] rounded-[28px] p-4 shadow-[0_-10px_40px_rgba(0,0,0,0.5)]">
@@ -1559,7 +2009,7 @@ Olá! Gostaria de confirmar a solicitação do meu pedido de medicamentos prescr
                 <div className="flex items-center justify-center gap-1.5 mt-2.5 text-[#8A8A9E]">
                   <ShieldCheck className="w-3.5 h-3.5 text-mecura-neon" />
                   <span className="text-[10px]">
-                    {step === 1 ? 'Confira os medicamentos liberados e prossiga para solicitar' : 'Envia a confirmação do seu pedido diretamente para o WhatsApp oficial'}
+                    {step === 1 ? 'Confira os medicamentos liberados e prossiga para solicitar' : 'Envia os produtos escolhidos diretamente para o WhatsApp oficial'}
                   </span>
                 </div>
               </div>

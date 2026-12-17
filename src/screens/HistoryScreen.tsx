@@ -232,7 +232,7 @@ export function HistoryScreen() {
             <h2 className="text-2xl font-bold text-white text-center leading-tight mb-2">
               Dr. Guilherme<br/>Taveira Dias
             </h2>
-            <p className="text-[#8A8A9E] text-sm font-medium mb-8">CRM 12345/SP</p>
+            <p className="text-[#8A8A9E] text-sm font-medium mb-8">CRM/MT 17259 • Médico Clínico Geral</p>
 
             <div className="w-full h-px bg-gradient-to-r from-transparent via-[#262636] to-transparent mb-8" />
 

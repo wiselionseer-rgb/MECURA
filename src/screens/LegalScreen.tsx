@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { 
   ChevronLeft, 
-  Scale, 
   ShieldCheck, 
   Lock, 
   BookOpen, 
@@ -13,33 +12,51 @@ import {
   Phone, 
   Mail, 
   CheckCircle2, 
-  ArrowLeft,
   ExternalLink,
-  Printer
+  Printer,
+  BadgeCheck,
+  FileText
 } from 'lucide-react';
 import { 
   INSTITUTIONAL_INFO, 
   LEGAL_OPINION_DATA, 
   PRIVACY_POLICY_LGPD_DATA, 
-  TERMS_OF_USE_DATA 
+  TERMS_OF_USE_DATA,
+  CLINICAL_TEAM_CREDENTIALS,
+  TCLE_DATA
 } from '../data/legalAndPrivacy';
+
+type LegalScreenTab = 'conselhos' | 'parecer' | 'privacidade' | 'termos' | 'empresa';
 
 export const LegalScreen: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
   // Determine initial tab from pathname or query
-  const getInitialTab = (): 'parecer' | 'privacidade' | 'termos' | 'empresa' => {
+  const getInitialTab = (): LegalScreenTab => {
     const path = location.pathname.toLowerCase();
-    if (path.includes('privacy') || path.includes('privacidade')) return 'privacidade';
-    if (path.includes('termos') || path.includes('terms')) return 'termos';
-    if (path.includes('empresa') || path.includes('cnpj')) return 'empresa';
-    return 'parecer';
+    const params = new URLSearchParams(location.search);
+    const tabParam = params.get('tab')?.toLowerCase();
+    if (tabParam === 'conselhos' || tabParam === 'tcle' || path.includes('tcle') || path.includes('conselhos')) return 'conselhos';
+    if (tabParam === 'privacidade' || path.includes('privacy') || path.includes('privacidade')) return 'privacidade';
+    if (tabParam === 'termos' || path.includes('termos') || path.includes('terms')) return 'termos';
+    if (tabParam === 'empresa' || path.includes('empresa') || path.includes('cnpj')) return 'empresa';
+    if (tabParam === 'parecer') return 'parecer';
+    return 'conselhos';
   };
 
-  const [activeTab, setActiveTab] = useState<'parecer' | 'privacidade' | 'termos' | 'empresa'>(getInitialTab());
+  const [activeTab, setActiveTab] = useState<LegalScreenTab>(getInitialTab());
   const [copiedCnpj, setCopiedCnpj] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+
+  const savedTcle = (() => {
+    try {
+      const raw = localStorage.getItem('mecura_tcle_acceptance');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  })();
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -65,6 +82,18 @@ export const LegalScreen: React.FC = () => {
   const filteredTermsSections = TERMS_OF_USE_DATA.sections.filter(s =>
     s.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
     s.content.some(c => c.toLowerCase().includes(searchTerm.toLowerCase()))
+  );
+
+  const filteredCredentials = CLINICAL_TEAM_CREDENTIALS.filter(c =>
+    c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    c.registration.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    c.council.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    c.complianceNote.toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
+  const filteredTcleClauses = TCLE_DATA.clauses.filter(c =>
+    c.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    c.text.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   return (
@@ -141,10 +170,20 @@ export const LegalScreen: React.FC = () => {
         </div>
 
         {/* Tab Switcher */}
-        <div className="grid grid-cols-4 gap-1.5 p-1 bg-[#0A120C] rounded-2xl border border-white/10 text-xs font-semibold">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 p-1 bg-[#0A120C] rounded-2xl border border-white/10 text-xs font-semibold">
+          <button
+            onClick={() => setActiveTab('conselhos')}
+            className={`py-2.5 px-1.5 rounded-xl text-center transition-all cursor-pointer truncate ${
+              activeTab === 'conselhos' 
+                ? 'bg-mecura-neon text-black font-bold shadow-[0_0_15px_rgba(166,255,0,0.2)]' 
+                : 'text-[#8A8A9E] hover:text-white hover:bg-white/5'
+            }`}
+          >
+            Conselhos & TCLE
+          </button>
           <button
             onClick={() => setActiveTab('parecer')}
-            className={`py-2.5 px-1 rounded-xl text-center transition-all cursor-pointer truncate ${
+            className={`py-2.5 px-1.5 rounded-xl text-center transition-all cursor-pointer truncate ${
               activeTab === 'parecer' 
                 ? 'bg-mecura-neon text-black font-bold shadow-[0_0_15px_rgba(166,255,0,0.2)]' 
                 : 'text-[#8A8A9E] hover:text-white hover:bg-white/5'
@@ -154,7 +193,7 @@ export const LegalScreen: React.FC = () => {
           </button>
           <button
             onClick={() => setActiveTab('privacidade')}
-            className={`py-2.5 px-1 rounded-xl text-center transition-all cursor-pointer truncate ${
+            className={`py-2.5 px-1.5 rounded-xl text-center transition-all cursor-pointer truncate ${
               activeTab === 'privacidade' 
                 ? 'bg-mecura-neon text-black font-bold shadow-[0_0_15px_rgba(166,255,0,0.2)]' 
                 : 'text-[#8A8A9E] hover:text-white hover:bg-white/5'
@@ -164,7 +203,7 @@ export const LegalScreen: React.FC = () => {
           </button>
           <button
             onClick={() => setActiveTab('termos')}
-            className={`py-2.5 px-1 rounded-xl text-center transition-all cursor-pointer truncate ${
+            className={`py-2.5 px-1.5 rounded-xl text-center transition-all cursor-pointer truncate ${
               activeTab === 'termos' 
                 ? 'bg-mecura-neon text-black font-bold shadow-[0_0_15px_rgba(166,255,0,0.2)]' 
                 : 'text-[#8A8A9E] hover:text-white hover:bg-white/5'
@@ -174,7 +213,7 @@ export const LegalScreen: React.FC = () => {
           </button>
           <button
             onClick={() => setActiveTab('empresa')}
-            className={`py-2.5 px-1 rounded-xl text-center transition-all cursor-pointer truncate ${
+            className={`py-2.5 px-1.5 rounded-xl text-center transition-all cursor-pointer truncate col-span-2 sm:col-span-1 ${
               activeTab === 'empresa' 
                 ? 'bg-mecura-neon text-black font-bold shadow-[0_0_15px_rgba(166,255,0,0.2)]' 
                 : 'text-[#8A8A9E] hover:text-white hover:bg-white/5'
@@ -195,6 +234,95 @@ export const LegalScreen: React.FC = () => {
             className="w-full bg-[#0E1711] border border-white/10 rounded-2xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-[#6A6A7E] focus:outline-none focus:border-mecura-neon transition-colors"
           />
         </div>
+
+        {/* TAB 0: CONSELHOS PROFISSIONAIS & TCLE */}
+        {activeTab === 'conselhos' && (
+          <div className="space-y-4">
+            {savedTcle?.tcleAccepted && (
+              <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <div className="text-xs">
+                  <p className="font-bold text-emerald-300">TCLE aceito e registrado eletronicamente</p>
+                  <p className="text-[#A0B8A8] mt-0.5">
+                    Versão {savedTcle.tcleVersion || TCLE_DATA.version} • Registrado em{' '}
+                    {savedTcle.tcleAcceptedAt ? new Date(savedTcle.tcleAcceptedAt).toLocaleString('pt-BR') : 'data registrada'}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <BadgeCheck className="w-4 h-4 text-mecura-neon" />
+                <h3 className="text-xs font-bold text-white uppercase tracking-wider">
+                  Profissionais Habilitados & Registros Oficiais (CFM · CFP · CREA · OAB)
+                </h3>
+              </div>
+
+              {filteredCredentials.map((prof) => (
+                <div
+                  key={prof.id}
+                  className="p-4 rounded-2xl bg-[#0E1711] border border-white/10 space-y-2"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-sm font-bold text-white">{prof.name}</h4>
+                      <p className="text-xs text-mecura-neon font-semibold">{prof.role}</p>
+                    </div>
+                    <span className="text-xs font-mono font-bold text-white bg-white/10 px-2.5 py-1 rounded-lg border border-white/10 w-fit">
+                      {prof.registration}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#8A8A9E] font-medium">{prof.council}</p>
+                  <p className="text-xs text-[#C8D0CC] leading-relaxed">{prof.scope}</p>
+                  <p className="text-[11px] text-[#9A9AB0] bg-white/[0.03] p-2.5 rounded-xl border border-white/5 leading-relaxed">
+                    {prof.complianceNote}
+                  </p>
+                  <a
+                    href={prof.verificationUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-mecura-neon hover:underline pt-1"
+                  >
+                    <span>{prof.verificationLabel}</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              ))}
+            </div>
+
+            {/* Full TCLE */}
+            <div className="space-y-3 pt-2 border-t border-white/10">
+              <div className="p-4 rounded-2xl bg-[#0E1711] border border-mecura-neon/25 space-y-2">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-mecura-neon/10 border border-mecura-neon/30 flex items-center justify-center shrink-0">
+                    <FileText className="w-5 h-5 text-mecura-neon" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="text-sm font-bold text-white">{TCLE_DATA.title}</h3>
+                      <span className="text-[10px] font-mono font-bold text-mecura-neon bg-mecura-neon/10 px-2 py-0.5 rounded border border-mecura-neon/20">
+                        {TCLE_DATA.version}
+                      </span>
+                    </div>
+                    <p className="text-xs text-mecura-neon font-medium">{TCLE_DATA.subtitle}</p>
+                  </div>
+                </div>
+                <p className="text-xs text-[#9A9AB0] leading-relaxed pt-1">{TCLE_DATA.summary}</p>
+              </div>
+
+              {filteredTcleClauses.map((clause) => (
+                <div
+                  key={clause.id}
+                  className="p-4 rounded-2xl bg-[#0E1711] border border-white/10 space-y-1.5"
+                >
+                  <h4 className="text-xs sm:text-sm font-bold text-white">{clause.title}</h4>
+                  <p className="text-xs text-[#9A9AB0] leading-relaxed">{clause.text}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* TAB 1: PARECER JURÍDICO */}
         {activeTab === 'parecer' && (

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../components/ui/Button';
 import { ChevronLeft, ShieldCheck, MessageSquare, FileText, Package, Activity, ChevronRight, Sparkles, User, Settings, Stethoscope, Brain, Sprout, X } from 'lucide-react';
@@ -276,7 +276,7 @@ export function WelcomeScreen() {
                 {/* Harmonized Tagline */}
                 <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-black/40 backdrop-blur-md border border-white/12 mb-3 text-[11px] text-white/80 font-medium">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#A6FF00] animate-pulse shadow-[0_0_8px_#A6FF00]" />
-                  <span>Medicina Canabinoide Integrativa</span>
+                  <span>Saúde Integrativa & Telemedicina</span>
                 </div>
 
                 {/* Hero Title */}
@@ -286,7 +286,7 @@ export function WelcomeScreen() {
                 </h1>
                 
                 <p className="text-white/85 text-xs sm:text-sm leading-relaxed font-normal max-w-md drop-shadow-[0_1px_8px_rgba(0,0,0,0.85)]">
-                  Tratamentos personalizados com Cannabis Medicinal para saúde, foco e qualidade de vida.
+                  Acompanhamento médico e psicológico online, ético e individualizado para saúde, equilíbrio e qualidade de vida.
                 </p>
               </motion.div>
 
@@ -305,9 +305,9 @@ export function WelcomeScreen() {
                 {/* Minimalist Trust Line */}
                 <div className="flex items-center justify-center gap-2 py-1 text-[11px] text-white/60 font-medium tracking-wide drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
                   <ShieldCheck className="w-3.5 h-3.5 text-[#A6FF00] shrink-0" />
-                  <span>100% Legalizado pela ANVISA</span>
+                  <span>Telemedicina CFM 2.314/2022</span>
                   <span className="text-white/20">•</span>
-                  <span>Diretrizes LGPD & CFM</span>
+                  <span>CFP & LGPD</span>
                 </div>
               </motion.div>
             </div>
@@ -346,143 +346,147 @@ export function WelcomeScreen() {
               </div>
 
               <p className="text-xs text-white/70 mb-3.5 leading-relaxed font-normal relative z-10">
-                Especialistas em Medicina Canábica prontos para o seu atendimento:
+                Profissionais legalmente habilitados (CFM, CFP, CRF e CREA) prontos para o seu atendimento:
               </p>
 
-              {/* Infinite Continuous Horizontal Motion Marquee (Dr. Guilherme & Marco Antônio) */}
+              {/* Infinite Continuous Horizontal Motion Marquee (Médico, Psicólogo, Farmacêutico & Eng. Agrônomo) */}
               <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-black/90 p-2.5">
                 <motion.div 
                   className="flex gap-3 w-max"
                   animate={{ x: ['0%', '-50%'] }}
-                  transition={{ duration: 14, repeat: Infinity, ease: 'linear' }}
+                  transition={{ duration: 24, repeat: Infinity, ease: 'linear' }}
                 >
-                  {/* Item 1: Dr. Guilherme */}
-                  <div className="flex items-center gap-3 bg-gradient-to-r from-[#121E15] to-[#0A120C] border border-mecura-neon/50 rounded-2xl p-2.5 w-[230px] sm:w-[250px] shrink-0 shadow-lg relative overflow-hidden group">
-                    <div className="relative shrink-0">
-                      <div className="w-18 h-24 sm:w-20 sm:h-26 rounded-xl overflow-hidden border-2 border-mecura-neon shadow-[0_0_15px_rgba(166,255,0,0.3)] bg-[#050806]">
-                        <img 
-                          src="/doctor-avatar.png" 
-                          alt="Dr. Guilherme - Médico" 
-                          className="w-full h-full object-cover object-top scale-105 group-hover:scale-110 transition-transform duration-500"
-                        />
+                  {[0, 1].map((dupIdx) => (
+                    <React.Fragment key={dupIdx}>
+                      {/* 1. Dr. Guilherme */}
+                      <div className="flex items-center gap-3 bg-gradient-to-r from-[#121E15] to-[#0A120C] border border-mecura-neon/50 rounded-2xl p-2.5 w-[240px] sm:w-[260px] shrink-0 shadow-lg relative overflow-hidden group">
+                        <div className="relative shrink-0">
+                          <div className="w-18 h-24 sm:w-20 sm:h-26 rounded-xl overflow-hidden border-2 border-mecura-neon shadow-[0_0_15px_rgba(166,255,0,0.3)] bg-[#050806]">
+                            <img 
+                              src="/doctor-avatar.png" 
+                              alt="Dr. Guilherme Taveira Dias - Médico" 
+                              className="w-full h-full object-cover object-top scale-105 group-hover:scale-110 transition-transform duration-500"
+                            />
+                          </div>
+                          <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-mecura-neon rounded-full border-2 border-black flex items-center justify-center shadow-[0_0_8px_rgba(166,255,0,0.8)]">
+                            <span className="w-1 h-1 rounded-full bg-black" />
+                          </span>
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                          <span className="text-[9px] font-black uppercase tracking-wider text-mecura-neon block mb-0.5">
+                            Médico • Clínico Geral
+                          </span>
+                          <h4 className="text-white font-bold text-sm leading-tight truncate">
+                            Dr. Guilherme T. Dias
+                          </h4>
+                          <p className="text-[10px] text-white/75 font-mono font-semibold mt-0.5">
+                            CRM/MT 17259
+                          </p>
+                          <p className="text-[9px] text-mecura-neon font-bold mt-1.5 flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-mecura-neon inline-block animate-pulse" />
+                            Telemedicina
+                          </p>
+                        </div>
                       </div>
-                      <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-mecura-neon rounded-full border-2 border-black flex items-center justify-center shadow-[0_0_8px_rgba(166,255,0,0.8)]">
-                        <span className="w-1 h-1 rounded-full bg-black" />
-                      </span>
-                    </div>
 
-                    <div className="min-w-0 flex-1">
-                      <span className="text-[9px] font-black uppercase tracking-wider text-mecura-neon block mb-0.5">
-                        Médico Prescritor
-                      </span>
-                      <h4 className="text-white font-bold text-sm leading-tight truncate">
-                        Dr. Guilherme
-                      </h4>
-                      <p className="text-[10px] text-white/60 font-medium mt-0.5">
-                        CRM Medicina
-                      </p>
-                      <p className="text-[9px] text-mecura-neon font-bold mt-1.5 flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-mecura-neon inline-block animate-pulse" />
-                        Atendimento
-                      </p>
-                    </div>
-                  </div>
+                      {/* 2. Marco Antônio */}
+                      <div className="flex items-center gap-3 bg-gradient-to-r from-[#1B1428] to-[#0F0B18] border border-purple-400/50 rounded-2xl p-2.5 w-[240px] sm:w-[260px] shrink-0 shadow-lg relative overflow-hidden group">
+                        <div className="relative shrink-0">
+                          <div className="w-18 h-24 sm:w-20 sm:h-26 rounded-xl overflow-hidden border-2 border-purple-400 shadow-[0_0_15px_rgba(168,85,247,0.3)] bg-[#0A0812]">
+                            <img 
+                              src="/pscologo.jpeg" 
+                              alt="Marco Antônio Boastik - Psicólogo" 
+                              className="w-full h-full object-cover object-top scale-105 group-hover:scale-110 transition-transform duration-500"
+                            />
+                          </div>
+                          <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-purple-400 rounded-full border-2 border-black flex items-center justify-center shadow-[0_0_8px_rgba(168,85,247,0.8)]">
+                            <span className="w-1 h-1 rounded-full bg-black" />
+                          </span>
+                        </div>
 
-                  {/* Item 2: Marco Antônio */}
-                  <div className="flex items-center gap-3 bg-gradient-to-r from-[#1B1428] to-[#0F0B18] border border-purple-400/50 rounded-2xl p-2.5 w-[230px] sm:w-[250px] shrink-0 shadow-lg relative overflow-hidden group">
-                    <div className="relative shrink-0">
-                      <div className="w-18 h-24 sm:w-20 sm:h-26 rounded-xl overflow-hidden border-2 border-purple-400 shadow-[0_0_15px_rgba(168,85,247,0.3)] bg-[#0A0812]">
-                        <img 
-                          src="/pscologo.jpeg" 
-                          alt="Marco Antônio - Psicólogo" 
-                          className="w-full h-full object-cover object-top scale-105 group-hover:scale-110 transition-transform duration-500"
-                        />
+                        <div className="min-w-0 flex-1">
+                          <span className="text-[9px] font-black uppercase tracking-wider text-purple-300 block mb-0.5">
+                            Psicólogo Clínico
+                          </span>
+                          <h4 className="text-white font-bold text-sm leading-tight truncate">
+                            Marco Antônio Boastik
+                          </h4>
+                          <p className="text-[10px] text-white/75 font-mono font-semibold mt-0.5">
+                            CRP 08/49215
+                          </p>
+                          <p className="text-[9px] text-purple-300 font-bold mt-1.5 flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-purple-400 inline-block animate-pulse" />
+                            Telepsicologia
+                          </p>
+                        </div>
                       </div>
-                      <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-purple-400 rounded-full border-2 border-black flex items-center justify-center shadow-[0_0_8px_rgba(168,85,247,0.8)]">
-                        <span className="w-1 h-1 rounded-full bg-black" />
-                      </span>
-                    </div>
 
-                    <div className="min-w-0 flex-1">
-                      <span className="text-[9px] font-black uppercase tracking-wider text-purple-300 block mb-0.5">
-                        Psicólogo Clínico
-                      </span>
-                      <h4 className="text-white font-bold text-sm leading-tight truncate">
-                        Marco Antônio
-                      </h4>
-                      <p className="text-[10px] text-white/60 font-medium mt-0.5">
-                        CRP Psicologia
-                      </p>
-                      <p className="text-[9px] text-purple-300 font-bold mt-1.5 flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-purple-400 inline-block animate-pulse" />
-                        Atendimento
-                      </p>
-                    </div>
-                  </div>
+                      {/* 3. André Vilela — Farmacêutico Clínico */}
+                      <div className="flex items-center gap-3 bg-gradient-to-r from-[#0F1E28] to-[#081218] border border-cyan-400/50 rounded-2xl p-2.5 w-[240px] sm:w-[260px] shrink-0 shadow-lg relative overflow-hidden group">
+                        <div className="relative shrink-0">
+                          <div className="w-18 h-24 sm:w-20 sm:h-26 rounded-xl overflow-hidden border-2 border-cyan-400 shadow-[0_0_15px_rgba(34,211,238,0.3)] bg-[#0A131A]">
+                            <img 
+                              src="/assets/aistudio/farmacann_andre_DJDFzOwObgC_0f5018fa.jpg" 
+                              alt="André Vilela - Farmacêutico Clínico" 
+                              className="w-full h-full object-cover object-[18%_16%] scale-125 group-hover:scale-130 transition-transform duration-500"
+                            />
+                          </div>
+                          <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-cyan-400 rounded-full border-2 border-black flex items-center justify-center shadow-[0_0_8px_rgba(34,211,238,0.8)]">
+                            <span className="w-1 h-1 rounded-full bg-black" />
+                          </span>
+                        </div>
 
-                  {/* Item 3: Duplicate Dr. Guilherme (for seamless loop) */}
-                  <div className="flex items-center gap-3 bg-gradient-to-r from-[#121E15] to-[#0A120C] border border-mecura-neon/50 rounded-2xl p-2.5 w-[230px] sm:w-[250px] shrink-0 shadow-lg relative overflow-hidden group">
-                    <div className="relative shrink-0">
-                      <div className="w-18 h-24 sm:w-20 sm:h-26 rounded-xl overflow-hidden border-2 border-mecura-neon shadow-[0_0_15px_rgba(166,255,0,0.3)] bg-[#050806]">
-                        <img 
-                          src="/doctor-avatar.png" 
-                          alt="Dr. Guilherme - Médico" 
-                          className="w-full h-full object-cover object-top scale-105 group-hover:scale-110 transition-transform duration-500"
-                        />
+                        <div className="min-w-0 flex-1">
+                          <span className="text-[9px] font-black uppercase tracking-wider text-cyan-300 block mb-0.5">
+                            Farmacêutico Clínico
+                          </span>
+                          <h4 className="text-white font-bold text-sm leading-tight truncate">
+                            André Vilela
+                          </h4>
+                          <p className="text-[10px] text-white/75 font-mono font-semibold mt-0.5">
+                            CRF-SP 126082
+                          </p>
+                          <p className="text-[9px] text-cyan-300 font-bold mt-1.5 flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 inline-block animate-pulse" />
+                            Farmácia Clínica
+                          </p>
+                        </div>
                       </div>
-                      <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-mecura-neon rounded-full border-2 border-black flex items-center justify-center shadow-[0_0_8px_rgba(166,255,0,0.8)]">
-                        <span className="w-1 h-1 rounded-full bg-black" />
-                      </span>
-                    </div>
 
-                    <div className="min-w-0 flex-1">
-                      <span className="text-[9px] font-black uppercase tracking-wider text-mecura-neon block mb-0.5">
-                        Médico Prescritor
-                      </span>
-                      <h4 className="text-white font-bold text-sm leading-tight truncate">
-                        Dr. Guilherme
-                      </h4>
-                      <p className="text-[10px] text-white/60 font-medium mt-0.5">
-                        CRM Medicina
-                      </p>
-                      <p className="text-[9px] text-mecura-neon font-bold mt-1.5 flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-mecura-neon inline-block animate-pulse" />
-                        Atendimento
-                      </p>
-                    </div>
-                  </div>
+                      {/* 4. Wilian Dalenogare Pereira — Engenheiro Agrônomo */}
+                      <div className="flex items-center gap-3 bg-gradient-to-r from-[#0F231B] to-[#081510] border border-emerald-400/50 rounded-2xl p-2.5 w-[240px] sm:w-[260px] shrink-0 shadow-lg relative overflow-hidden group">
+                        <div className="relative shrink-0">
+                          <div className="w-18 h-24 sm:w-20 sm:h-26 rounded-xl overflow-hidden border-2 border-emerald-400 shadow-[0_0_15px_rgba(52,211,153,0.3)] bg-gradient-to-b from-slate-200 to-slate-300">
+                            <img 
+                              src="/assets/aistudio/Homem_de_camisa_branca_e__culos_escuros_fbd9aad1.png" 
+                              alt="Wilian Dalenogare Pereira - Engenheiro Agrônomo" 
+                              className="w-full h-full object-cover object-top scale-105 group-hover:scale-110 transition-transform duration-500"
+                            />
+                          </div>
+                          <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-emerald-400 rounded-full border-2 border-black flex items-center justify-center shadow-[0_0_8px_rgba(52,211,153,0.8)]">
+                            <span className="w-1 h-1 rounded-full bg-black" />
+                          </span>
+                        </div>
 
-                  {/* Item 4: Duplicate Marco Antônio (for seamless loop) */}
-                  <div className="flex items-center gap-3 bg-gradient-to-r from-[#1B1428] to-[#0F0B18] border border-purple-400/50 rounded-2xl p-2.5 w-[230px] sm:w-[250px] shrink-0 shadow-lg relative overflow-hidden group">
-                    <div className="relative shrink-0">
-                      <div className="w-18 h-24 sm:w-20 sm:h-26 rounded-xl overflow-hidden border-2 border-purple-400 shadow-[0_0_15px_rgba(168,85,247,0.3)] bg-[#0A0812]">
-                        <img 
-                          src="/pscologo.jpeg" 
-                          alt="Marco Antônio - Psicólogo" 
-                          className="w-full h-full object-cover object-top scale-105 group-hover:scale-110 transition-transform duration-500"
-                        />
+                        <div className="min-w-0 flex-1">
+                          <span className="text-[9px] font-black uppercase tracking-wider text-emerald-300 block mb-0.5">
+                            Engenheiro Agrônomo
+                          </span>
+                          <h4 className="text-white font-bold text-sm leading-tight truncate">
+                            Wilian Dalenogare
+                          </h4>
+                          <p className="text-[10px] text-white/75 font-mono font-semibold mt-0.5">
+                            CREA-BA 052193520-2
+                          </p>
+                          <p className="text-[9px] text-emerald-300 font-bold mt-1.5 flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block animate-pulse" />
+                            Laudo Técnico • ART
+                          </p>
+                        </div>
                       </div>
-                      <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-purple-400 rounded-full border-2 border-black flex items-center justify-center shadow-[0_0_8px_rgba(168,85,247,0.8)]">
-                        <span className="w-1 h-1 rounded-full bg-black" />
-                      </span>
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <span className="text-[9px] font-black uppercase tracking-wider text-purple-300 block mb-0.5">
-                        Psicólogo Clínico
-                      </span>
-                      <h4 className="text-white font-bold text-sm leading-tight truncate">
-                        Marco Antônio
-                      </h4>
-                      <p className="text-[10px] text-white/60 font-medium mt-0.5">
-                        CRP Psicologia
-                      </p>
-                      <p className="text-[9px] text-purple-300 font-bold mt-1.5 flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-purple-400 inline-block animate-pulse" />
-                        Atendimento
-                      </p>
-                    </div>
-                  </div>
+                    </React.Fragment>
+                  ))}
                 </motion.div>
               </div>
             </motion.div>
@@ -505,10 +509,10 @@ export function WelcomeScreen() {
             {/* Step Cards Horizontal Carousel */}
             <div className="flex gap-3.5 overflow-x-auto pb-4 pt-1 snap-x snap-mandatory hide-scrollbar -mx-5 px-5 shrink-0">
               {[
-                { icon: Activity, title: '01. Avaliação Inicial', desc: 'Definição do seu objetivo e dos seus sintomas de forma rápida, guiada e segura.', active: true, step: '01' },
-                { icon: MessageSquare, title: '02. Consulta via Chat', desc: 'Fale com o médico especialista sem precisar agendar horário e tire dúvidas.', active: false, step: '02' },
-                { icon: FileText, title: '03. Receita Médica', desc: 'Receba a prescrição médica digital para solicitar os produtos autorizados.', active: false, step: '03' },
-                { icon: Package, title: '04. Entrega em Casa', desc: 'Acompanhe o envio até que os produtos cheguem diretamente à sua porta.', active: false, step: '04' }
+                { icon: Activity, title: '01. Triagem Inicial', desc: 'Organize seu histórico e objetivos de saúde de forma rápida, sigilosa e guiada.', active: true, step: '01' },
+                { icon: MessageSquare, title: '02. Teleconsulta', desc: 'Realize avaliação clínica individual com médico (CRM) ou psicólogo (CRP) habilitado.', active: false, step: '02' },
+                { icon: FileText, title: '03. Conduta Clínica', desc: 'Havendo indicação técnica, receba orientações e documentos assinados com ICP-Brasil.', active: false, step: '03' },
+                { icon: Package, title: '04. Acompanhamento', desc: 'Evolução contínua no seu prontuário com total autonomia e liberdade de escolha.', active: false, step: '04' }
               ].map((item, idx) => (
                 <motion.div 
                   key={idx}

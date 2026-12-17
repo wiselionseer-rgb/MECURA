@@ -344,13 +344,18 @@ function startServer() {
       (p.metadata.patient_id ||
         p.metadata.patient_name ||
         p.metadata.plan ||
+        p.metadata.selected_service_ids ||
         p.metadata.is_premium !== undefined ||
         p.metadata.coupon_code !== undefined)
     );
     return (
       desc.includes('mecura') ||
       desc.includes('consulta') ||
-      desc.includes('acompanhamento vip') ||
+      desc.includes('laudo') ||
+      desc.includes('farmac') ||
+      desc.includes('agron') ||
+      desc.includes('psic') ||
+      desc.includes('acompanhamento') ||
       desc.includes('acesso vip') ||
       desc.includes('plano completo') ||
       hasMeta
@@ -362,16 +367,22 @@ function startServer() {
     const netReceivedAmount = Number(payment.transaction_details?.net_received_amount ?? payment.netReceivedAmount ?? grossValue) || 0;
     const feeAmount = Number(Math.max(0, grossValue - netReceivedAmount).toFixed(2));
     const val = netReceivedAmount;
-    const desc = (payment.description || payment.type || '').toLowerCase();
+    const rawDesc = String(payment.description || payment.type || '').trim();
+    const desc = rawDesc.toLowerCase();
     const metaPlan = payment.metadata?.plan || payment.plan || payment.selectedOffer;
+    const rawServiceIds = payment.metadata?.selected_service_ids || payment.selectedServiceIds;
+    const selectedServiceIds: string[] = Array.isArray(rawServiceIds)
+      ? rawServiceIds
+      : (typeof rawServiceIds === 'string' && rawServiceIds.trim() ? rawServiceIds.split(',').map((s: string) => s.trim()).filter(Boolean) : []);
+
     let plan: 'basic' | 'premium' | 'complete' | 'psychologist' = 'basic';
     if (metaPlan === 'complete' || metaPlan === 'premium' || metaPlan === 'psychologist' || metaPlan === 'basic') {
       plan = metaPlan;
-    } else if (desc.includes('completo') || desc.includes('360') || grossValue >= 300) {
+    } else if (desc.includes('completo') || desc.includes('360')) {
       plan = 'complete';
-    } else if (desc.includes('psicólogo') || desc.includes('psicologo') || desc.includes('marco antônio') || (grossValue >= 140 && grossValue <= 180 && !desc.includes('vip') && !desc.includes('premium'))) {
+    } else if ((desc.includes('psicólogo') || desc.includes('psicologo') || desc.includes('marco antônio')) && !desc.includes('consulta') && !desc.includes('médico')) {
       plan = 'psychologist';
-    } else if (desc.includes('vip') || desc.includes('premium') || desc.includes('acompanhamento') || grossValue >= 200 || payment.metadata?.is_premium === true) {
+    } else if (desc.includes('vip') || desc.includes('premium') || desc.includes('agron') || desc.includes('farmac') || desc.includes('psicomotor') || desc.includes('evolutivo') || grossValue >= 100 || payment.metadata?.is_premium === true) {
       plan = 'premium';
     } else {
       plan = 'basic';
@@ -379,18 +390,20 @@ function startServer() {
     const isPrem = plan === 'premium' || plan === 'complete';
     const queueType = plan === 'psychologist' ? 'psychologist' : 'doctor';
     const allowDualChat = plan === 'complete';
+    const cleanDescriptionLabel = rawDesc.replace(/\s*-\s*Mecura$/i, '').trim();
     const typeLabel =
-      plan === 'complete' ? 'Plano Completo VIP (Médico + Psicólogo)' :
-      plan === 'premium' ? 'Acompanhamento VIP (Médico)' :
-      plan === 'psychologist' ? 'Consulta com Psicólogo + Laudo' :
-      'Consulta Essencial (Médico)';
-    return { plan, isPrem, queueType, allowDualChat, typeLabel, val, netReceivedAmount, grossValue, feeAmount };
+      cleanDescriptionLabel ||
+      (plan === 'complete' ? 'Atendimento Multidisciplinar (Médico + Psicólogo)' :
+      plan === 'premium' ? 'Serviços Clínicos / Laudos Mecura' :
+      plan === 'psychologist' ? 'Psicólogo + Laudo de Acompanhamento' :
+      'Consulta Médica Inicial');
+    return { plan, isPrem, queueType, allowDualChat, typeLabel, val, netReceivedAmount, grossValue, feeAmount, selectedServiceIds };
   };
 
   const processApprovedPayment = async (payment: any) => {
     try {
       if (!isMecuraPayment(payment)) return;
-      const { plan: resolvedPlan, isPrem, queueType: resolvedQueueType, allowDualChat, typeLabel, val, netReceivedAmount, grossValue, feeAmount } = resolvePaymentPlan(payment);
+      const { plan: resolvedPlan, isPrem, queueType: resolvedQueueType, allowDualChat, typeLabel, val, netReceivedAmount, grossValue, feeAmount, selectedServiceIds } = resolvePaymentPlan(payment);
       const rawPayerEmail = payment.metadata?.patient_email || payment.payer?.email || '';
       const payerEmail = rawPayerEmail && !String(rawPayerEmail).toLowerCase().includes('xxx') ? rawPayerEmail : '';
       const rawFirst = payment.payer?.first_name && !String(payment.payer.first_name).toLowerCase().includes('xxx') ? payment.payer.first_name : '';
@@ -404,7 +417,8 @@ function startServer() {
       const metaCommPct = Number(payment.metadata?.commission_percentage || 0);
       const metaViaLink = Boolean(payment.metadata?.via_link);
       const metaOrigPrice = Number(payment.metadata?.original_price || grossValue);
-      const commissionBaseGross = resolvedPlan === 'complete' ? Math.min(grossValue, 249.90) : grossValue;
+      const isLegacyCompletePkg = resolvedPlan === 'complete' && selectedServiceIds.length === 0;
+      const commissionBaseGross = isLegacyCompletePkg ? Math.min(grossValue, 249.90) : grossValue;
       const metaCommVal = metaCommPct > 0 ? Number(((commissionBaseGross * metaCommPct) / 100).toFixed(2)) : 0;
 
       const paymentDoc: Record<string, any> = {
@@ -417,6 +431,7 @@ function startServer() {
         originalValue: metaOrigPrice,
         plan: resolvedPlan,
         selectedOffer: resolvedPlan,
+        ...(selectedServiceIds.length > 0 ? { selectedServiceIds, servicesSummary: typeLabel } : {}),
         queueType: resolvedQueueType,
         allowDualChat: allowDualChat,
         isPremium: isPrem,
@@ -1443,6 +1458,7 @@ function startServer() {
         patient_email: isValidPrefEmail ? rawPrefEmail : '',
         is_premium: resolvedIsPrem,
         plan: resolvedPlan,
+        selected_service_ids: Array.isArray(req.body.selectedServiceIds) ? req.body.selectedServiceIds.join(',') : '',
         coupon_code: req.body.couponCode || '',
         coupon_id: req.body.couponId || '',
         affiliate_name: req.body.affiliateName || '',
@@ -1545,6 +1561,7 @@ function startServer() {
         patient_email: isValidEmail ? rawInputEmail : '',
         is_premium: resolvedIsPrem,
         plan: resolvedPlan,
+        selected_service_ids: Array.isArray(req.body.selectedServiceIds) ? req.body.selectedServiceIds.join(',') : '',
         coupon_code: req.body.couponCode || '',
         coupon_id: req.body.couponId || '',
         affiliate_name: req.body.affiliateName || '',
