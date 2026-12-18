@@ -79,13 +79,14 @@ export function PasswordResetCpfModal({
       if (!qSnapshot.empty) {
         userDocToUpdate = qSnapshot.docs[0];
       } else {
-        // Fallback: search case-insensitive if exact match failed
-        const allUsersSnap = await getDocs(usersRef);
+        // Fallback: targeted lowercase query (never scan entire users collection)
         const lowerEmail = cleanEmail.toLowerCase();
-        userDocToUpdate = allUsersSnap.docs.find(d => {
-          const dEmail = (d.data().email || '').toLowerCase().trim();
-          return dEmail === lowerEmail;
-        });
+        if (lowerEmail !== cleanEmail) {
+          const lowerSnap = await getDocs(query(usersRef, where('email', '==', lowerEmail)));
+          if (!lowerSnap.empty) {
+            userDocToUpdate = lowerSnap.docs[0];
+          }
+        }
       }
 
       if (!userDocToUpdate) {

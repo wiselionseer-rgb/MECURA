@@ -43,7 +43,6 @@ import {
   Lock
  } from 'lucide-react';
 import { LegalInfoModal } from '../components/LegalInfoModal';
-import { SouCannabisAssociateManager } from '../components/SouCannabisAssociateManager';
 import { INSTITUTIONAL_INFO } from '../data/legalAndPrivacy';
 import { calculateServicesTotal, formatServicesSummary } from '../data/servicesCatalog';
 import { calculateAffiliateCommission } from '../utils/commissionCalculator';
@@ -581,12 +580,6 @@ export function DashboardScreen() {
   const [openedFromHighlights, setOpenedFromHighlights] = useState(false);
   const [showLegalModal, setShowLegalModal] = useState(false);
   const [legalModalTab, setLegalModalTab] = useState<'conselhos' | 'parecer' | 'privacidade' | 'termos' | 'empresa'>('conselhos');
-  const [showSouCannabisModal, setShowSouCannabisModal] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return new URLSearchParams(window.location.search).get('soucannabis') === '1';
-    }
-    return false;
-  });
 
   const openLegalModalWithTab = (tab: 'conselhos' | 'parecer' | 'privacidade' | 'termos' | 'empresa') => {
     setLegalModalTab(tab);
@@ -1461,37 +1454,6 @@ export function DashboardScreen() {
           </div>
         </section>
 
-        {/* Associação Parceira: Sou Cannabis */}
-        <section>
-          <motion.button
-            type="button"
-            onClick={() => setShowSouCannabisModal(true)}
-            variants={itemVariants}
-            whileHover={{ y: -4, scale: 1.015 }}
-            whileTap={{ scale: 0.98 }}
-            transition={{ type: "spring", stiffness: 400, damping: 25 }}
-            className="w-full text-left flex items-center justify-between p-5 rounded-[24px] bg-[#12121A] border border-[#A6FF00]/25 hover:border-[#A6FF00]/55 hover:bg-[#1A1A24] cursor-pointer group transition-all shadow-[0_4px_15px_rgba(0,0,0,0.3)] hover:shadow-[0_0_25px_rgba(166,255,0,0.16)] relative overflow-hidden"
-          >
-            <div className="flex items-center gap-4 relative z-10 min-w-0">
-              <div className="w-11 h-11 rounded-2xl bg-[#A6FF00]/10 border border-[#A6FF00]/25 flex items-center justify-center shrink-0 group-hover:bg-[#A6FF00]/20 group-hover:scale-105 transition-all">
-                <Leaf className="w-5 h-5 text-[#A6FF00]" />
-              </div>
-              <div className="flex flex-col min-w-0">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#A6FF00]/90">
-                  Associação Parceira
-                </span>
-                <span className="text-[14px] font-bold text-white tracking-tight group-hover:text-[#A6FF00] transition-colors truncate">
-                  Associação Sou Cannabis
-                </span>
-                <span className="text-[11px] text-[#8A8A9E] mt-0.5 leading-snug">
-                  Cadastre-se como associado, envie seus documentos e acompanhe o Termo de Adesão.
-                </span>
-              </div>
-            </div>
-            <ChevronRight className="w-5 h-5 text-[#8A8A9E] group-hover:text-[#A6FF00] group-hover:translate-x-1.5 transition-all relative z-10 shrink-0" />
-          </motion.button>
-        </section>
-
         {/* Extras (Indication) */}
         <section>
           <motion.div 
@@ -1893,30 +1855,6 @@ export function DashboardScreen() {
                   </p>
                 </div>
               </div>
-              {/* Item 9: Associação Sou Cannabis */}
-              <div
-                onClick={() => {
-                  setShowAllHighlightsModal(false);
-                  setShowSouCannabisModal(true);
-                }}
-                className="p-3.5 rounded-[18px] bg-[#161622] hover:bg-[#1A1A28] border border-[#A6FF00]/20 hover:border-[#A6FF00]/50 transition-all cursor-pointer group flex items-start gap-3 shadow-sm"
-              >
-                <div className="w-9 h-9 rounded-xl bg-[#1A1A24] border border-[#A6FF00]/25 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <Leaf className="w-4.5 h-4.5 text-[#A6FF00]" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between mb-0.5">
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-[#A6FF00]">
-                      Associação Parceira
-                    </span>
-                    <ArrowUpRight className="w-3.5 h-3.5 text-[#8A8A9E] group-hover:text-[#A6FF00] group-hover:translate-x-0.5 transition-all" />
-                  </div>
-                  <h4 className="text-[13px] font-bold text-white group-hover:text-[#A6FF00] transition-colors truncate">Associação Sou Cannabis</h4>
-                  <p className="text-[11px] text-[#8A8A9E] mt-0.5 leading-snug line-clamp-2">
-                    Faça sua associação diretamente pelo app e receba seu Termo de Adesão digital.
-                  </p>
-                </div>
-              </div>
             </div>
 
             {/* Footer */}
@@ -1932,28 +1870,8 @@ export function DashboardScreen() {
         </div>
       )}
 
-      {/* Modal Associação Sou Cannabis */}
-      {showSouCannabisModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-start justify-center p-3 sm:p-6 overflow-y-auto">
-          <div className="w-full max-w-4xl bg-[#0D0D14] border border-white/10 rounded-3xl p-4 sm:p-6 my-4 shadow-2xl">
-            <SouCannabisAssociateManager
-              variant="patient"
-              currentPatient={{
-                id: currentUserId || undefined,
-                name: userName || undefined,
-                email: (auth.currentUser?.email || userEmail || '') || undefined,
-                cpf: userCpf || undefined,
-                phone: userPhone || undefined,
-                birthDate: userBirthDate || undefined
-              }}
-              onClose={() => setShowSouCannabisModal(false)}
-            />
-          </div>
-        </div>
-      )}
-
       {/* Mariana Chat - Only visible when modals are closed */}
-      {!showAllHighlightsModal && !promoModal && !showReferralModal && !showLegalModal && !showSouCannabisModal && <AdvisorChatWidget />}
+      {!showAllHighlightsModal && !promoModal && !showReferralModal && !showLegalModal && <AdvisorChatWidget />}
       
       <ReferralModal isOpen={showReferralModal} onClose={() => setShowReferralModal(false)} />
       

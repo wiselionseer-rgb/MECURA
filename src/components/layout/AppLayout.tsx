@@ -14,14 +14,8 @@ const INACTIVITY_TIMEOUT = 15 * 60 * 1000; // 15 minutes
 export function AppLayout() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { userName, patientId, resetConsultation, subscribeToQueue, fetchConsultationHistory } = useStore();
+  const { userName, patientId, fetchConsultationHistory } = useStore();
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
-
-  // Global queue subscription
-  useEffect(() => {
-    const unsubscribe = subscribeToQueue();
-    return () => unsubscribe();
-  }, [subscribeToQueue]);
 
   useEffect(() => {
     const unsubscribe = auth.onAuthStateChanged((user) => {

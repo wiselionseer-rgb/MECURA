@@ -32,6 +32,7 @@ import { AlertsScreen } from './screens/AlertsScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { PharmacyScreen } from './screens/PharmacyScreen';
 import { LegalScreen } from './screens/LegalScreen';
+import { AffiliatePortalScreen } from './screens/AffiliatePortalScreen';
 
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { auth, db } from './firebase';
@@ -402,21 +403,15 @@ export default function App() {
       }
     });
 
-    const unsubscribeQueue = subscribeToQueue();
     const unsubscribeExchange = subscribeToExchangeRate();
-    const unsubscribeAppointments = subscribeToAppointments();
-    const unsubscribeBlockedDates = subscribeToBlockedDates();
     return () => {
       if (unsubscribeUserDoc) unsubscribeUserDoc();
       if (unsubscribeQueueDoc) unsubscribeQueueDoc();
       if (unsubscribeMessagesDoc) unsubscribeMessagesDoc();
-      unsubscribeQueue();
       unsubscribeExchange();
-      unsubscribeAppointments();
-      unsubscribeBlockedDates();
       unsubscribeAuth();
     };
-  }, [subscribeToExchangeRate, subscribeToAppointments, subscribeToBlockedDates, subscribeToQueue]);
+  }, [subscribeToExchangeRate]);
 
   return (
     <ErrorBoundary>
@@ -460,6 +455,9 @@ export default function App() {
 
           {/* Full Screen Routes */}
           <Route path="/pharmacy" element={<PharmacyScreen />} />
+          <Route path="/parceiro" element={<AffiliatePortalScreen />} />
+          <Route path="/parceiros" element={<AffiliatePortalScreen />} />
+          <Route path="/afiliado" element={<AffiliatePortalScreen />} />
 
           {/* Doctor/Psychologist/Admin Route (No mobile layout) */}
           <Route path="/doctor" element={<DoctorDashboardScreen />} />

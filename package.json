@@ -11,7 +11,7 @@
     "deploy": "npm run build && node deploy.js",
     "preview": "vite preview",
     "clean": "node -e \"console.log('Clean skipped to preserve production bundle')\"",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit && node scripts/check-firestore-safety.mjs"
   },
   "engines": {
     "node": ">=20.0.0"

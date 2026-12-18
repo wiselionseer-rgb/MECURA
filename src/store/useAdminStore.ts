@@ -12,8 +12,13 @@ import {
   updateDoc, 
   deleteDoc, 
   arrayUnion, 
-  increment 
+  increment,
+  getDoc,
+  getDocs,
+  query,
+  limit
 } from 'firebase/firestore';
+import { isStaffRoute, trackClientReads } from '../utils/firestoreGuard';
 
 export interface Doctor {
   id: string;
@@ -31,10 +36,12 @@ export interface CouponUsageLog {
   userCpf?: string;
   planName?: string;
   planKey?: string;
+  selectedServiceIds?: string[];
   price?: number;
   originalPrice?: number;
   discountApplied?: number;
   commissionPercentage?: number;
+  commissionBaseAmount?: number;
   commissionValue?: number;
   commissionPaid?: boolean;
   commissionPaidAt?: string;
@@ -50,7 +57,10 @@ export interface CouponCommissionEntryInput {
   userName?: string;
   userPhone?: string;
   planName?: string;
+  planKey?: string;
+  selectedServiceIds?: string[];
   price: number;
+  originalPrice?: number;
   usedAt?: string;
   viaLink?: boolean;
   commissionPercentage: number;
@@ -73,6 +83,8 @@ export interface Coupon {
   commissionPercentage?: number; // % de comissão para o responsável sobre o valor pago
   linkClicks?: number; // Quantidade de acessos via link rastreável
   targetPlan?: 'all' | 'basic' | 'premium' | 'complete' | 'psychologist';
+  portalUsername?: string; // Login individual do parceiro para consultar cliques, vendas e comissões
+  portalPassword?: string; // Senha individual do parceiro para o portal /parceiro
 }
 
 export interface Notification {
@@ -158,6 +170,7 @@ interface AdminState {
     planDetails?: {
       planName?: string;
       planKey?: string;
+      selectedServiceIds?: string[];
       price?: number;
       originalPrice?: number;
       discountApplied?: number;
@@ -321,16 +334,22 @@ export const useAdminStore = create<AdminState>()(
             : [];
 
           for (const entry of group.entries) {
+            const existingLog = entry.logIndex !== undefined ? baseLogs[entry.logIndex] : undefined;
             const pct = Number(entry.commissionPercentage ?? target.commissionPercentage ?? 0);
             const fallbackCalc = calculateAffiliateCommission({
               paidPrice: Number(entry.price || 0),
               commissionPercentage: pct,
-              planName: entry.planName
+              selectedServiceIds: entry.selectedServiceIds || existingLog?.selectedServiceIds,
+              planKey: entry.planKey || existingLog?.planKey,
+              planName: entry.planName || existingLog?.planName,
+              originalPrice: entry.originalPrice ?? existingLog?.originalPrice,
+              discountApplied: existingLog?.discountApplied,
+              discountPercent: target.discountType === 'fixed' ? 0 : Number(target.discount || 0)
             });
             const val = Number(
-              entry.commissionValue !== undefined
-                ? (fallbackCalc.isCappedToVipBase ? fallbackCalc.commissionValue : entry.commissionValue)
-                : fallbackCalc.commissionValue
+              fallbackCalc.hasExcludedServices
+                ? fallbackCalc.commissionValue
+                : (entry.commissionValue !== undefined ? entry.commissionValue : fallbackCalc.commissionValue)
             );
 
             if (entry.logIndex !== undefined && baseLogs[entry.logIndex]) {
@@ -415,11 +434,15 @@ export const useAdminStore = create<AdminState>()(
 
         const paidPrice = planDetails?.price !== undefined ? Number(planDetails.price) : (planDetails?.isPremium ? 249.90 : 49.90);
         const commPct = Number(target?.commissionPercentage || 0);
-        const { commissionValue: commVal } = calculateAffiliateCommission({
+        const { baseAmount: commBase, commissionValue: commVal } = calculateAffiliateCommission({
           paidPrice,
           commissionPercentage: commPct,
+          selectedServiceIds: planDetails?.selectedServiceIds,
           planKey: planDetails?.planKey,
-          planName: planDetails?.planName
+          planName: planDetails?.planName,
+          originalPrice: planDetails?.originalPrice,
+          discountApplied: planDetails?.discountApplied,
+          discountPercent: target?.discountType === 'fixed' ? 0 : Number(target?.discount || 0)
         });
         const viaLinkFlag = planDetails?.viaLink !== undefined
           ? Boolean(planDetails.viaLink)
@@ -436,10 +459,12 @@ export const useAdminStore = create<AdminState>()(
           ...(planDetails?.userCpf ? { userCpf: planDetails.userCpf } : {}),
           planName: planDetails?.planName || (planDetails?.isPremium ? 'Premium' : 'Essencial'),
           ...(planDetails?.planKey ? { planKey: planDetails.planKey } : {}),
+          ...(planDetails?.selectedServiceIds?.length ? { selectedServiceIds: planDetails.selectedServiceIds } : {}),
           price: paidPrice,
           ...(planDetails?.originalPrice !== undefined ? { originalPrice: Number(planDetails.originalPrice) } : {}),
           ...(planDetails?.discountApplied !== undefined ? { discountApplied: Number(planDetails.discountApplied) } : {}),
           commissionPercentage: commPct,
+          commissionBaseAmount: commBase,
           commissionValue: commVal,
           commissionPaid: false,
           viaLink: viaLinkFlag,
@@ -775,115 +800,221 @@ export const useAdminStore = create<AdminState>()(
   )
 );
 
-// Realtime Firestore synchronization for Pharmacy Orders across all users and devices
+// Scoped Firestore synchronization:
+// - Staff routes (/doctor, /psychologist, /admin) get bounded realtime listeners.
+// - Patient routes NEVER subscribe to full collections (pharmacy_orders, coupons) at boot,
+//   preventing massive egress from landing-page visitors.
 if (typeof window !== 'undefined') {
-  try {
-    onSnapshot(collection(db, 'pharmacy_orders'), (snapshot) => {
-      const cloudOrders: PharmacyPreparedOrder[] = [];
-      snapshot.forEach(docSnap => {
-        const data = docSnap.data();
-        if (data && data.patientId && Array.isArray(data.items)) {
-          cloudOrders.push({
-            id: docSnap.id,
-            patientId: data.patientId,
-            patientName: data.patientName || 'Paciente',
-            patientEmail: data.patientEmail || '',
-            patientCpf: data.patientCpf || '',
-            patientPhone: data.patientPhone || '',
-            doctorName: data.doctorName || 'Dr. Guilherme Taveira Dias',
-            doctorCrm: data.doctorCrm || 'CRM/MT 17259',
-            items: data.items,
-            subtotalBRL: Number(data.subtotalBRL) || 0,
-            shippingBRL: Number(data.shippingBRL) || 0,
-            discountBRL: Number(data.discountBRL) || 0,
-            totalBRL: Number(data.totalBRL) || 0,
-            showPricesToPatient: data.showPricesToPatient !== undefined ? Boolean(data.showPricesToPatient) : true,
-            notes: data.notes || '',
-            whatsappNumber: data.whatsappNumber || '5566996280883',
-            status: data.status || 'approved',
-            createdAt: data.createdAt || new Date().toISOString(),
-            updatedAt: data.updatedAt || new Date().toISOString(),
-            approvedAt: data.approvedAt || undefined,
-            requestedAt: data.requestedAt || undefined,
-            deliveryAddress: data.deliveryAddress || undefined,
-          });
-        }
-      });
+  const staffView = isStaffRoute();
+  const currentPath = window.location.pathname.toLowerCase();
+  const hasCouponQuery =
+    window.location.search.toLowerCase().includes('cupom') ||
+    window.location.search.toLowerCase().includes('coupon') ||
+    window.location.search.toLowerCase().includes('ref=');
 
-      if (cloudOrders.length > 0) {
-        const currentLocal = useAdminStore.getState().pharmacyOrders || [];
-        const map = new Map<string, PharmacyPreparedOrder>();
-        currentLocal.forEach(o => map.set(o.id, o));
-        cloudOrders.forEach(o => {
-          const existing = map.get(o.id);
-          if (!existing || new Date(o.updatedAt || 0).getTime() >= new Date(existing.updatedAt || 0).getTime()) {
-            map.set(o.id, o);
+  // 1. Pharmacy Orders: staff-only bounded listener (patients read only their own doc in PharmacyScreen)
+  if (staffView) {
+    try {
+      onSnapshot(query(collection(db, 'pharmacy_orders'), limit(120)), (snapshot) => {
+        trackClientReads('pharmacy_orders_staff', snapshot.docChanges().length || snapshot.size, snapshot.size * 3072);
+        const cloudOrders: PharmacyPreparedOrder[] = [];
+        snapshot.forEach(docSnap => {
+          const data = docSnap.data();
+          if (data && data.patientId && Array.isArray(data.items)) {
+            cloudOrders.push({
+              id: docSnap.id,
+              patientId: data.patientId,
+              patientName: data.patientName || 'Paciente',
+              patientEmail: data.patientEmail || '',
+              patientCpf: data.patientCpf || '',
+              patientPhone: data.patientPhone || '',
+              doctorName: data.doctorName || 'Dr. Guilherme Taveira Dias',
+              doctorCrm: data.doctorCrm || 'CRM/MT 17259',
+              items: data.items,
+              subtotalBRL: Number(data.subtotalBRL) || 0,
+              shippingBRL: Number(data.shippingBRL) || 0,
+              discountBRL: Number(data.discountBRL) || 0,
+              totalBRL: Number(data.totalBRL) || 0,
+              showPricesToPatient: data.showPricesToPatient !== undefined ? Boolean(data.showPricesToPatient) : true,
+              notes: data.notes || '',
+              whatsappNumber: data.whatsappNumber || '553592621925',
+              status: data.status || 'approved',
+              createdAt: data.createdAt || new Date().toISOString(),
+              updatedAt: data.updatedAt || new Date().toISOString(),
+              approvedAt: data.approvedAt || undefined,
+              requestedAt: data.requestedAt || undefined,
+              deliveryAddress: data.deliveryAddress || undefined,
+            });
           }
         });
-        const merged = Array.from(map.values()).sort(
-          (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
-        );
-        useAdminStore.setState({ pharmacyOrders: merged });
-      }
-    }, (err) => {
-      console.warn("Pharmacy orders listener warning:", err);
-    });
-  } catch (err) {
-    console.warn("Failed to attach pharmacy orders listener:", err);
-  }
-}
 
-// Realtime Firestore synchronization for Product Catalog across all users and devices
-if (typeof window !== 'undefined') {
-  try {
-    subscribeToFirestoreCatalog((cloudCats) => {
-      if (cloudCats && Array.isArray(cloudCats) && cloudCats.length > 0) {
-        const currentLocal = useAdminStore.getState().productCategories;
-        const merged = mergeProductCatalogs(cbdGuideData, currentLocal, cloudCats);
-        useAdminStore.setState({ productCategories: merged });
-      }
-    });
-  } catch (err) {
-    console.warn("Failed to attach catalog listener:", err);
+        if (cloudOrders.length > 0) {
+          const currentLocal = useAdminStore.getState().pharmacyOrders || [];
+          const map = new Map<string, PharmacyPreparedOrder>();
+          currentLocal.forEach(o => map.set(o.id, o));
+          cloudOrders.forEach(o => {
+            const existing = map.get(o.id);
+            if (!existing || new Date(o.updatedAt || 0).getTime() >= new Date(existing.updatedAt || 0).getTime()) {
+              map.set(o.id, o);
+            }
+          });
+          const merged = Array.from(map.values()).sort(
+            (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
+          );
+          useAdminStore.setState({ pharmacyOrders: merged });
+        }
+      }, (err) => {
+        console.warn("Pharmacy orders listener warning:", err);
+      });
+    } catch (err) {
+      console.warn("Failed to attach pharmacy orders listener:", err);
+    }
   }
-}
 
-// Realtime Firestore synchronization for Admin Settings (Promotions, PDF Catalog links)
-if (typeof window !== 'undefined') {
+  // 2. Product Catalog: realtime on staff routes; cached one-shot on pharmacy/protocol/dashboard (skipped on '/')
+  if (staffView || currentPath.includes('/pharmacy') || currentPath.includes('/protocol') || currentPath.includes('/dashboard')) {
+    try {
+      subscribeToFirestoreCatalog((cloudCats) => {
+        if (cloudCats && Array.isArray(cloudCats) && cloudCats.length > 0) {
+          const currentLocal = useAdminStore.getState().productCategories;
+          const merged = mergeProductCatalogs(cbdGuideData, currentLocal, cloudCats);
+          useAdminStore.setState({ productCategories: merged });
+        }
+      });
+    } catch (err) {
+      console.warn("Failed to attach catalog listener:", err);
+    }
+  }
+
+  // 3. Admin Settings: realtime on staff routes; 30-min cached one-shot read on patient routes
   try {
     const adminSettingsRef = doc(db, 'settings', 'adminSettings');
-    onSnapshot(adminSettingsRef, (snap) => {
-      if (snap.exists()) {
-        const data = snap.data();
-        const updates: Partial<AdminState> = {};
-        if (data.promotionsText && typeof data.promotionsText === 'string') {
-          updates.promotionsText = data.promotionsText;
-        }
-        if (data.catalogUrl && typeof data.catalogUrl === 'string') {
-          updates.catalogUrl = data.catalogUrl;
-        }
-        if (data.catalogUrlNacional && typeof data.catalogUrlNacional === 'string') {
-          updates.catalogUrlNacional = data.catalogUrlNacional;
-        }
-        if (Object.keys(updates).length > 0) {
-          useAdminStore.setState(updates);
-        }
+    const applyAdminSettings = (data: any) => {
+      if (!data) return;
+      const updates: Partial<AdminState> = {};
+      if (data.promotionsText && typeof data.promotionsText === 'string') {
+        updates.promotionsText = data.promotionsText;
       }
-    }, (err) => {
-      console.warn("Admin settings listener warning:", err);
-    });
+      if (data.catalogUrl && typeof data.catalogUrl === 'string') {
+        updates.catalogUrl = data.catalogUrl;
+      }
+      if (data.catalogUrlNacional && typeof data.catalogUrlNacional === 'string') {
+        updates.catalogUrlNacional = data.catalogUrlNacional;
+      }
+      if (Object.keys(updates).length > 0) {
+        useAdminStore.setState(updates);
+      }
+    };
+
+    if (staffView) {
+      onSnapshot(adminSettingsRef, (snap) => {
+        trackClientReads('adminSettings_staff', 1, 1024);
+        if (snap.exists()) applyAdminSettings(snap.data());
+      }, (err) => {
+        console.warn("Admin settings listener warning:", err);
+      });
+    } else {
+      const lastSettingsSync = Number(localStorage.getItem('mecura_admin_settings_ts') || '0');
+      if (Date.now() - lastSettingsSync > 30 * 60 * 1000) {
+        getDoc(adminSettingsRef)
+          .then((snap) => {
+            trackClientReads('adminSettings_once', 1, 1024);
+            localStorage.setItem('mecura_admin_settings_ts', String(Date.now()));
+            if (snap.exists()) applyAdminSettings(snap.data());
+          })
+          .catch(() => {});
+      }
+    }
   } catch (err) {
-    console.warn("Failed to attach admin settings listener:", err);
+    console.warn("Failed to load admin settings:", err);
+  }
+
+  // 4. Coupons:
+  //    - Staff routes: bounded realtime listener (limit 150)
+  //    - Patient routes: 10-min cached one-shot fetch ONLY on checkout/referral/authenticated flows (never open stream on '/')
+  try {
+    const parseCouponDoc = (docSnap: any): Coupon => {
+      const data = docSnap.data();
+      return {
+        id: docSnap.id,
+        code: data.code || docSnap.id,
+        discount: Number(data.discount) || 0,
+        discountType: data.discountType || 'percentage',
+        active: data.active !== undefined ? data.active : true,
+        quantity: data.quantity !== undefined ? Number(data.quantity) : 0,
+        usedCount: Number(data.usedCount) || 0,
+        usedBy: Array.isArray(data.usedBy) ? data.usedBy : [],
+        usageLogs: Array.isArray(data.usageLogs) ? data.usageLogs : [],
+        ownerId: data.ownerId || undefined,
+        affiliateName: data.affiliateName || undefined,
+        affiliatePixOrPhone: data.affiliatePixOrPhone || undefined,
+        commissionPercentage: data.commissionPercentage !== undefined ? Number(data.commissionPercentage) : undefined,
+        linkClicks: data.linkClicks !== undefined ? Number(data.linkClicks) : 0,
+        targetPlan: data.targetPlan || 'all',
+        portalUsername: data.portalUsername || undefined,
+        portalPassword: data.portalPassword || undefined,
+      };
+    };
+
+    if (staffView) {
+      let initialized = false;
+      onSnapshot(query(collection(db, 'coupons'), limit(150)), (snapshot) => {
+        trackClientReads('coupons_staff', snapshot.docChanges().length || snapshot.size, snapshot.size * 2048);
+        const cloudCoupons: Coupon[] = [];
+        snapshot.forEach(docSnap => cloudCoupons.push(parseCouponDoc(docSnap)));
+
+        const currentLocal = useAdminStore.getState().coupons;
+        if (cloudCoupons.length > 0 || initialized) {
+          useAdminStore.setState({ coupons: cloudCoupons });
+        } else if (!initialized && currentLocal.length > 0) {
+          currentLocal.forEach(c => {
+            setDoc(doc(db, 'coupons', c.id), c, { merge: true }).catch(console.error);
+          });
+        }
+        initialized = true;
+      }, (error) => {
+        console.warn("Coupons firestore listener warning:", error);
+      });
+    } else if (
+      hasCouponQuery ||
+      currentPath.includes('/checkout') ||
+      currentPath.includes('/premium') ||
+      currentPath.includes('/diagnosis') ||
+      currentPath.includes('/affiliate') ||
+      currentPath.includes('/dashboard')
+    ) {
+      const lastCouponsSync = Number(localStorage.getItem('mecura_coupons_sync_ts') || '0');
+      if (Date.now() - lastCouponsSync > 10 * 60 * 1000) {
+        getDocs(query(collection(db, 'coupons'), limit(100)))
+          .then((snapshot) => {
+            trackClientReads('coupons_once', snapshot.size, snapshot.size * 2048);
+            localStorage.setItem('mecura_coupons_sync_ts', String(Date.now()));
+            const cloudCoupons: Coupon[] = [];
+            snapshot.forEach(docSnap => cloudCoupons.push(parseCouponDoc(docSnap)));
+            if (cloudCoupons.length > 0) {
+              useAdminStore.setState({ coupons: cloudCoupons });
+            }
+          })
+          .catch(() => {});
+      }
+    }
+  } catch (err) {
+    console.warn("Failed to sync coupons:", err);
   }
 }
 
-// Realtime Firestore synchronization for Coupons across all users and devices
-if (typeof window !== 'undefined') {
-  try {
-    let initialized = false;
-    onSnapshot(collection(db, 'coupons'), (snapshot) => {
+export function ensureCouponsLoaded(): void {
+  if (typeof window === 'undefined' || isStaffRoute()) return;
+  const lastCouponsSync = Number(localStorage.getItem('mecura_coupons_sync_ts') || '0');
+  const existing = useAdminStore.getState().coupons;
+  if (existing.length > 0 && Date.now() - lastCouponsSync < 10 * 60 * 1000) return;
+
+  getDocs(query(collection(db, 'coupons'), limit(100)))
+    .then((snapshot) => {
+      trackClientReads('coupons_checkout_once', snapshot.size, snapshot.size * 2048);
+      localStorage.setItem('mecura_coupons_sync_ts', String(Date.now()));
       const cloudCoupons: Coupon[] = [];
-      snapshot.forEach(docSnap => {
+      snapshot.forEach((docSnap) => {
         const data = docSnap.data();
         cloudCoupons.push({
           id: docSnap.id,
@@ -901,24 +1032,14 @@ if (typeof window !== 'undefined') {
           commissionPercentage: data.commissionPercentage !== undefined ? Number(data.commissionPercentage) : undefined,
           linkClicks: data.linkClicks !== undefined ? Number(data.linkClicks) : 0,
           targetPlan: data.targetPlan || 'all',
+          portalUsername: data.portalUsername || undefined,
+          portalPassword: data.portalPassword || undefined,
         });
       });
-
-      const currentLocal = useAdminStore.getState().coupons;
-
-      if (cloudCoupons.length > 0 || initialized) {
+      if (cloudCoupons.length > 0) {
         useAdminStore.setState({ coupons: cloudCoupons });
-      } else if (!initialized && currentLocal.length > 0) {
-        // First run seed: upload existing local coupons to Firestore
-        currentLocal.forEach(c => {
-          setDoc(doc(db, 'coupons', c.id), c, { merge: true }).catch(console.error);
-        });
       }
-      initialized = true;
-    }, (error) => {
-      console.warn("Coupons firestore listener warning:", error);
-    });
-  } catch (err) {
-    console.warn("Failed to attach coupons listener:", err);
-  }
+    })
+    .catch(() => {});
 }
+

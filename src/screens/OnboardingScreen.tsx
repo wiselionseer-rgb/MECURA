@@ -864,11 +864,9 @@ const STEPS = [
               const usersRef = collection(db, 'users');
               const qSnap = await getDocs(query(usersRef, where('email', '==', trimmedEmail)));
               let matchedDoc = qSnap.docs.find(d => d.data().password === password);
-              if (!matchedDoc) {
-                const allUsersSnap = await getDocs(usersRef);
-                matchedDoc = allUsersSnap.docs.find(d => 
-                  (d.data().email || '').toLowerCase().trim() === lowerEmail && d.data().password === password
-                );
+              if (!matchedDoc && lowerEmail !== trimmedEmail) {
+                const lowerSnap = await getDocs(query(usersRef, where('email', '==', lowerEmail)));
+                matchedDoc = lowerSnap.docs.find(d => d.data().password === password);
               }
 
               if (matchedDoc) {
@@ -939,10 +937,12 @@ const STEPS = [
                   resolvedUserData = uDoc.exists() ? uDoc.data() : { email: trimmedEmail };
                 } catch {
                   const usersRef = collection(db, 'users');
-                  const allUsersSnap = await getDocs(usersRef);
-                  const matchedDoc = allUsersSnap.docs.find(d => 
-                    (d.data().email || '').toLowerCase().trim() === lowerEmail && d.data().password === password
-                  );
+                  const qEmailSnap = await getDocs(query(usersRef, where('email', '==', lowerEmail)));
+                  let matchedDoc = qEmailSnap.docs.find(d => d.data().password === password);
+                  if (!matchedDoc && trimmedEmail !== lowerEmail) {
+                    const qTrimSnap = await getDocs(query(usersRef, where('email', '==', trimmedEmail)));
+                    matchedDoc = qTrimSnap.docs.find(d => d.data().password === password);
+                  }
                   if (matchedDoc) {
                     resolvedUid = matchedDoc.id;
                     resolvedUserData = matchedDoc.data();

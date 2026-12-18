@@ -3,11 +3,12 @@ import { useLocation } from 'react-router-dom';
 import { useAdminStore } from '../store/useAdminStore';
 import { useStore } from '../store/useStore';
 import { Bell, X } from 'lucide-react';
-import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
+import { collection, doc, onSnapshot, query, orderBy, limit } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import { showNativeNotification } from '../utils/notifications';
 import { playNotificationSound } from '../utils/sound';
 import { AnimatePresence, motion } from 'motion/react';
+import { trackClientReads } from '../utils/firestoreGuard';
 
 export function NotificationToast() {
   const { notifications, addNotification } = useAdminStore();
@@ -21,15 +22,15 @@ export function NotificationToast() {
     location.pathname.includes('/psychologist') ||
     location.pathname.includes('/admin');
 
-  // Listen to personal notifications ONLY on patient routes (never on /doctor, /psychologist, or /admin)
+  // Listen ONLY to this patient's single notification document (1 doc instead of entire collection!)
   useEffect(() => {
     if (isProfessionalRoute) return;
     const currentId = auth.currentUser?.uid || patientId;
     if (!currentId) return;
 
     let isInitial = true;
-    const q = query(collection(db, 'notifications'), orderBy('timestamp', 'desc'));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
+    const unsubscribe = onSnapshot(doc(db, 'notifications', currentId), (docSnap) => {
+      trackClientReads('notifications_self', 1, 512);
       if (isInitial) {
         isInitial = false;
         return;
@@ -42,35 +43,36 @@ export function NotificationToast() {
       ) {
         return;
       }
-      snapshot.docChanges().forEach((change) => {
-        if (change.type === 'added' || change.type === 'modified') {
-          const data = change.doc.data();
-          if (change.doc.id === currentId && data?.timestamp) {
-            const notifAge = Date.now() - new Date(data.timestamp).getTime();
-            if (notifAge > 20000) return;
-            const notifTitle = data.type === 'next' ? 'Sua vez chegou!' : 'Aviso do Médico';
-            const notifMessage = data.text;
-            addNotification({
-              id: change.doc.id + '_' + data.timestamp,
-              title: notifTitle,
-              message: notifMessage,
-              date: new Date(data.timestamp).toISOString()
-            });
-            showNativeNotification(notifTitle, notifMessage, '/chat');
-          }
-        }
-      });
+      if (!docSnap.exists()) return;
+      const data = docSnap.data();
+      if (data?.timestamp) {
+        const notifAge = Date.now() - new Date(data.timestamp).getTime();
+        if (notifAge > 20000) return;
+        const notifTitle = data.type === 'next' ? 'Sua vez chegou!' : 'Aviso do Médico';
+        const notifMessage = data.text;
+        addNotification({
+          id: docSnap.id + '_' + data.timestamp,
+          title: notifTitle,
+          message: notifMessage,
+          date: new Date(data.timestamp).toISOString()
+        });
+        showNativeNotification(notifTitle, notifMessage, '/chat');
+      }
     });
 
     return () => unsubscribe();
   }, [addNotification, patientId, isProfessionalRoute]);
 
-  // Listen to global admin notifications broadcasted to all users (patient routes only)
+  // Listen to only the latest 1 global admin broadcast (authenticated patients only)
   useEffect(() => {
     if (isProfessionalRoute) return;
+    const currentId = auth.currentUser?.uid || patientId;
+    if (!currentId) return;
+
     let isInitial = true;
-    const q = query(collection(db, 'global_notifications'), orderBy('timestamp', 'desc'));
+    const q = query(collection(db, 'global_notifications'), orderBy('timestamp', 'desc'), limit(1));
     const unsubscribe = onSnapshot(q, (snapshot) => {
+      trackClientReads('global_notifications', snapshot.size, snapshot.size * 512);
       if (isInitial) {
         isInitial = false;
         return;
@@ -92,7 +94,7 @@ export function NotificationToast() {
     });
 
     return () => unsubscribe();
-  }, [addNotification, isProfessionalRoute]);
+  }, [addNotification, patientId, isProfessionalRoute]);
 
   useEffect(() => {
     if (notifications.length > 0) {

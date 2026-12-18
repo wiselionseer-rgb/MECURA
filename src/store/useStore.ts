@@ -261,7 +261,7 @@ interface AppState {
   clearTriage: () => void;
 }
 
-import { doc, getDoc, setDoc, collection, addDoc, onSnapshot, query, orderBy, deleteDoc, updateDoc, getDocs, writeBatch, where } from 'firebase/firestore';
+import { doc, getDoc, setDoc, collection, addDoc, onSnapshot, query, orderBy, deleteDoc, updateDoc, getDocs, writeBatch, where, limit } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import { handleFirestoreError, OperationType } from '../utils/firestoreErrorHandler';
 import { useAdminStore } from './useAdminStore';
@@ -269,6 +269,7 @@ import { playNotificationSound } from '../utils/sound';
 import { showNativeNotification, triggerBackgroundPush, triggerAdminBackgroundPush } from '../utils/notifications';
 import { persistAttachmentToCloud } from '../utils/downloadHelper';
 import { fetchApi } from '../utils/apiClient';
+import { acquireSingletonListener, isStaffRoute, trackClientReads } from '../utils/firestoreGuard';
 
 export const useStore = create<AppState>((set, get) => ({
   userName: typeof window !== 'undefined' ? (localStorage.getItem('mecura_patient_name') || '') : '',
@@ -1079,398 +1080,407 @@ export const useStore = create<AppState>((set, get) => ({
   updateQueue: (position, waitTime) => set({ queuePosition: position, estimatedWaitTime: waitTime }),
   
   subscribeToQueue: () => {
-    let isInitialLoadQueue = true;
-    const knownWaitingIds = new Set<string>();
-    const prevUnreadStates: Record<string, boolean> = {};
+    const staffView = isStaffRoute();
 
-    // Helper to fetch server fallback queue
-    const syncWithServerQueue = async () => {
-      try {
-        const res = await fetchApi('/api/queue');
-        if (!res.ok) return;
-        const resData = await res.json();
-        if (resData.success && Array.isArray(resData.queue) && resData.queue.length > 0) {
-          set(state => {
-            const currentQueue = state.queue || [];
-            const map = new Map<string, any>();
-            // Keep current items
-            currentQueue.forEach(item => map.set(item.id, item));
-            // Merge server items
-            resData.queue.forEach((item: any) => {
-              if (!item || !item.id) return;
-              const prev = map.get(item.id) || {};
-              const rawItemPlan = item.plan || item.selectedOffer || prev.plan || prev.selectedOffer;
-              const resolvedItemPlan = (rawItemPlan === 'complete' || rawItemPlan === 'premium' || rawItemPlan === 'psychologist' || rawItemPlan === 'basic')
-                ? rawItemPlan
-                : (item.isPremium === true ? 'premium' : 'basic');
-              const isPrem = resolvedItemPlan === 'premium' || resolvedItemPlan === 'complete';
-              let parsedDate = item.joinedAt ? new Date(item.joinedAt) : (prev.joinedAt || new Date());
-              if (isNaN(parsedDate.getTime())) parsedDate = new Date();
-              
-              const resolvedName = (item.patientName && typeof item.patientName === 'string' && item.patientName.trim().toLowerCase() !== 'paciente')
-                ? item.patientName.trim()
-                : (prev.patientName && typeof prev.patientName === 'string' && prev.patientName.trim().toLowerCase() !== 'paciente')
-                  ? prev.patientName.trim()
-                  : (item.patientName || prev.patientName || 'Paciente').trim();
+    // PATIENT ROUTE: Never subscribe to the entire 'queue' collection or poll /api/queue!
+    // Listen ONLY to the patient's own single document `queue/{uid}` via a singleton listener.
+    if (!staffView) {
+      const state = get();
+      const authUid = auth.currentUser?.uid;
+      const storedPatientId =
+        state.patientId ||
+        (typeof window !== 'undefined' ? localStorage.getItem('mecura_patientId') : null);
+      const targetUid =
+        authUid ||
+        (storedPatientId && storedPatientId !== 'patient_id' ? storedPatientId : null);
 
-              const resolvedStatus = (prev.status === 'in-consultation' || prev.status === 'finished') && item.status === 'waiting'
-                ? prev.status
-                : (item.status || prev.status || 'waiting');
-              const resolvedHasUnread = (resolvedStatus === 'in-consultation' || resolvedStatus === 'finished' || prev.hasUnread === false)
-                ? false
-                : (item.hasUnread ?? prev.hasUnread ?? false);
-
-              map.set(item.id, {
-                ...prev,
-                ...item,
-                status: resolvedStatus,
-                hasUnread: resolvedHasUnread,
-                patientName: resolvedName,
-                name: resolvedName,
-                cpf: item.cpf || prev.cpf || '',
-                phone: item.phone || prev.phone || '',
-                birthDate: item.birthDate || prev.birthDate || '',
-                email: item.email || prev.email || '',
-                answers: { ...(prev.answers || {}), ...(item.answers || {}) },
-                isPremium: isPrem,
-                pagamento_premium: isPrem,
-                plan: resolvedItemPlan,
-                selectedOffer: resolvedItemPlan,
-                joinedAt: parsedDate
-              });
-            });
-            const merged = Array.from(map.values()).sort((a, b) => {
-              const timeA = a.joinedAt instanceof Date && !isNaN(a.joinedAt.getTime()) ? a.joinedAt.getTime() : 0;
-              const timeB = b.joinedAt instanceof Date && !isNaN(b.joinedAt.getTime()) ? b.joinedAt.getTime() : 0;
-              return timeA - timeB;
-            });
-            return { queue: merged };
-          });
-        }
-      } catch (err) {
-        // Non-critical background fallback
+      if (!targetUid) {
+        return () => {};
       }
-    };
 
-    // Initial server queue fetch and polling interval
-    syncWithServerQueue();
-    const serverPollInterval = setInterval(syncWithServerQueue, 8000);
-
-    const q = collection(db, 'queue');
-    const unsubFirestore = onSnapshot(q, (snapshot) => {
-      const isDoctorRoute = typeof window !== 'undefined' && (
-        window.location.pathname.includes('/doctor') || 
-        window.location.pathname.includes('/psychologist') ||
-        window.location.pathname.includes('/admin') ||
-        window.location.href.includes('doctor')
-      );
-      const isAdminRoute = typeof window !== 'undefined' && window.location.pathname.includes('/admin');
-
-      let queueData = snapshot.docs.map(doc => {
-        const data = doc.data();
-        const rawDocPlan = data.plan || data.selectedOffer;
-        const resolvedDocPlan = (rawDocPlan === 'complete' || rawDocPlan === 'premium' || rawDocPlan === 'psychologist' || rawDocPlan === 'basic')
-          ? rawDocPlan
-          : (data.isPremium === true || data.pagamento_premium === true ? 'premium' : 'basic');
-        const isPrem = resolvedDocPlan === 'premium' || resolvedDocPlan === 'complete';
-        let parsedJoinedAt = new Date();
-        if (data.joinedAt?.toDate) {
-          parsedJoinedAt = data.joinedAt.toDate();
-        } else if (data.joinedAt) {
-          const parsed = new Date(data.joinedAt);
-          if (!isNaN(parsed.getTime())) parsedJoinedAt = parsed;
-        }
-        const pName = (data.patientName || data.name || 'Paciente').trim();
-        return {
-          id: doc.id,
-          patientId: doc.id,
-          ...data,
-          patientName: pName,
-          name: pName,
-          isPremium: isPrem,
-          pagamento_premium: isPrem,
-          plan: resolvedDocPlan,
-          selectedOffer: resolvedDocPlan,
-          joinedAt: parsedJoinedAt
-        };
-      }) as any[];
-
-      // Merge Firestore snapshot with current store queue to preserve server-cached patients (e.g. when Firestore write quota is reached)
-      const currentStoreQueue = get().queue || [];
-      const mergedMap = new Map<string, any>();
-      currentStoreQueue.forEach(p => {
-        if (p && p.id && !p.id.startsWith('sample_patient_')) {
-          mergedMap.set(p.id, p);
-        }
-      });
-      queueData.forEach(p => {
-        if (p && p.id) {
-          const prev = mergedMap.get(p.id) || {};
-          const resolvedName = (p.patientName && typeof p.patientName === 'string' && p.patientName.toLowerCase() !== 'paciente')
-            ? p.patientName
-            : (prev.patientName && typeof prev.patientName === 'string' && prev.patientName.toLowerCase() !== 'paciente')
-              ? prev.patientName
-              : (p.patientName || prev.patientName || 'Paciente');
-
-          mergedMap.set(p.id, { 
-            ...prev, 
-            ...p,
-            patientName: resolvedName,
-            name: resolvedName,
-            cpf: p.cpf || prev.cpf || '',
-            phone: p.phone || prev.phone || '',
-            birthDate: p.birthDate || prev.birthDate || '',
-            email: p.email || prev.email || '',
-            answers: { ...(prev.answers || {}), ...(p.answers || {}) }
-          });
-        }
-      });
-      queueData = Array.from(mergedMap.values());
-
-      // Sort by joinedAt ascending safely in JavaScript
-      queueData.sort((a, b) => {
-        const timeA = a.joinedAt instanceof Date && !isNaN(a.joinedAt.getTime()) ? a.joinedAt.getTime() : 0;
-        const timeB = b.joinedAt instanceof Date && !isNaN(b.joinedAt.getTime()) ? b.joinedAt.getTime() : 0;
-        return timeA - timeB;
-      });
-
-      // If Firestore queue is currently empty, check existing store queue before furnishing demo patients
-      if (queueData.length === 0) {
-        const currentQueue = get().queue;
-        if (currentQueue && currentQueue.length > 0) {
-          queueData = currentQueue;
-        } else {
-          queueData = [
-            {
-              id: 'sample_patient_vip_1',
-              patientName: 'Fernanda Lima Rocha',
-              name: 'Fernanda Lima Rocha',
-              email: 'fernanda.rocha@email.com',
-              phone: '11987654321',
-              cpf: '123.456.789-00',
-              birthDate: '15/04/1988',
-              joinedAt: new Date(Date.now() - 14 * 60 * 1000), // na fila há 14 minutos!
-              status: 'waiting',
-              isPremium: true,
-              plan: 'premium',
-              answers: { objectives: ['Ansiedade e Insônia Severa', 'Dores Crônicas'] }
-            },
-            {
-              id: 'sample_patient_basic_2',
-              patientName: 'Carlos Roberto Mendes',
-              name: 'Carlos Roberto Mendes',
-              email: 'carlos.mendes@email.com',
-              phone: '11976543210',
-              cpf: '987.654.321-99',
-              birthDate: '22/09/1975',
-              joinedAt: new Date(Date.now() - 4 * 60 * 1000),
-              status: 'waiting',
-              isPremium: false,
-              plan: 'basic',
-              answers: { objectives: ['Dores Articulares'] }
+      return acquireSingletonListener(`queue_self_${targetUid}`, () => {
+        let isInitialLoadSelf = true;
+        return onSnapshot(
+          doc(db, 'queue', targetUid),
+          (docSnap) => {
+            trackClientReads('queue_self_doc', 1, 2048);
+            if (!docSnap.exists()) {
+              isInitialLoadSelf = false;
+              return;
             }
-          ];
-        }
-      }
+            const data = docSnap.data();
+            const rawDocPlan = data.plan || data.selectedOffer;
+            const resolvedDocPlan =
+              rawDocPlan === 'complete' ||
+              rawDocPlan === 'premium' ||
+              rawDocPlan === 'psychologist' ||
+              rawDocPlan === 'basic'
+                ? rawDocPlan
+                : data.isPremium === true || data.pagamento_premium === true
+                  ? 'premium'
+                  : 'basic';
+            const isPrem = resolvedDocPlan === 'premium' || resolvedDocPlan === 'complete';
+            let parsedJoinedAt = new Date();
+            if (data.joinedAt?.toDate) {
+              parsedJoinedAt = data.joinedAt.toDate();
+            } else if (data.joinedAt) {
+              const parsed = new Date(data.joinedAt);
+              if (!isNaN(parsed.getTime())) parsedJoinedAt = parsed;
+            }
+            const pName = (data.patientName || data.name || 'Paciente').trim();
+            const myEntry: any = {
+              id: docSnap.id,
+              patientId: docSnap.id,
+              ...data,
+              patientName: pName,
+              name: pName,
+              isPremium: isPrem,
+              pagamento_premium: isPrem,
+              plan: resolvedDocPlan,
+              selectedOffer: resolvedDocPlan,
+              joinedAt: parsedJoinedAt,
+            };
 
-      // GLOBAL LISTENER FOR PATIENT (Runs on all screens)
-      if (!isInitialLoadQueue && !isDoctorRoute && !isAdminRoute) {
-        const currentUserId = auth.currentUser?.uid || get().patientId;
-        if (currentUserId) {
-          const myDoc = queueData.find(p => p.id === currentUserId);
-          if (myDoc && myDoc.lastMessageAt) {
-            const prevState = get().queue.find(p => p.id === currentUserId);
-            // Se o lastMessageAt mudou, e o remetente não foi o paciente (ou seja, foi o médico)
-            if (prevState && prevState.lastMessageAt !== myDoc.lastMessageAt && !myDoc.hasUnread) {
-              if (typeof document !== 'undefined' && document.hidden) {
-                import('../utils/sound').then(({ playNotificationSound }) => {
-                  playNotificationSound();
-                });
-                import('../utils/notifications').then(({ showNativeNotification }) => {
-                  showNativeNotification('Nova mensagem do Médico', myDoc.lastMessageText || 'Você tem uma nova mensagem.', '/chat');
-                });
-              } else if (myDoc.lastMessageText && myDoc.lastMessageText.includes('SUA VEZ CHEGOU')) {
-                import('../utils/sound').then(({ playNotificationSound }) => {
-                  playNotificationSound();
-                });
-                import('../utils/notifications').then(({ showNativeNotification }) => {
-                  showNativeNotification('Nova mensagem do Médico', myDoc.lastMessageText, '/chat');
-                });
+            const currentState = get();
+            const prevEntry = (currentState.queue || []).find((p) => p.id === docSnap.id);
+
+            // Patient-side new doctor message alert
+            if (!isInitialLoadSelf && myEntry.lastMessageAt) {
+              if (prevEntry && prevEntry.lastMessageAt !== myEntry.lastMessageAt && !myEntry.hasUnread) {
+                if (typeof document !== 'undefined' && document.hidden) {
+                  import('../utils/sound').then(({ playNotificationSound }) => {
+                    playNotificationSound();
+                  });
+                  import('../utils/notifications').then(({ showNativeNotification }) => {
+                    showNativeNotification(
+                      'Nova mensagem do Médico',
+                      myEntry.lastMessageText || 'Você tem uma nova mensagem.',
+                      '/chat'
+                    );
+                  });
+                } else if (myEntry.lastMessageText && myEntry.lastMessageText.includes('SUA VEZ CHEGOU')) {
+                  import('../utils/sound').then(({ playNotificationSound }) => {
+                    playNotificationSound();
+                  });
+                  import('../utils/notifications').then(({ showNativeNotification }) => {
+                    showNativeNotification('Nova mensagem do Médico', myEntry.lastMessageText, '/chat');
+                  });
+                }
               }
             }
-          }
-        }
-      }
+            isInitialLoadSelf = false;
 
-      if (!isInitialLoadQueue && (isDoctorRoute || isAdminRoute)) {
-        // Detect newly joined or updated waiting patients
-        queueData.forEach((p) => {
-          if (p.status === 'waiting' && !knownWaitingIds.has(p.id)) {
-            useAdminStore.getState().addNotification({
-              id: 'q_' + p.id + '_' + Date.now(),
-              title: 'Novo Paciente na Fila',
-              message: `${p.patientName || 'Um paciente'} entrou na fila de atendimento.`,
-              date: new Date().toISOString()
-            });
-            showNativeNotification('🔔 Novo Paciente na Fila', `${p.patientName || 'Um paciente'} aguarda atendimento.`, '/doctor');
-          }
-        });
+            set({ queue: [myEntry] });
 
-        // Detect new unread messages
-        queueData.forEach((p) => {
-          if (p.hasUnread && !prevUnreadStates[p.id]) {
-            useAdminStore.getState().addNotification({
-              id: 'msg_' + p.id + '_' + Date.now(),
-              title: 'Nova Mensagem',
-              message: `${p.patientName || 'Um paciente'} enviou uma mensagem.`,
-              date: new Date().toISOString()
-            });
-            showNativeNotification('💬 Nova Mensagem', `${p.patientName || 'Um paciente'} enviou uma mensagem no chat.`, '/doctor');
-          }
-        });
-      }
+            if (currentState.patientId !== docSnap.id) {
+              set({ patientId: docSnap.id });
+              if (typeof window !== 'undefined') localStorage.setItem('mecura_patientId', docSnap.id);
+            }
 
-      // Refresh known waiting IDs and unread states
-      knownWaitingIds.clear();
-      queueData.forEach((p) => {
-        if (p.status === 'waiting') {
-          knownWaitingIds.add(p.id);
-        }
-        prevUnreadStates[p.id] = !!p.hasUnread;
+            if (myEntry.status === 'in-consultation') {
+              if (currentState.inQueue && typeof document !== 'undefined' && document.hidden) {
+                import('../utils/notifications').then(({ showNativeNotification }) => {
+                  showNativeNotification(
+                    'Consulta Iniciada!',
+                    'O médico te chamou para a consulta. Clique para abrir.',
+                    '/chat'
+                  );
+                });
+              }
+              if (typeof window !== 'undefined') {
+                localStorage.setItem('mecura_pagamento', 'true');
+                localStorage.setItem('mecura_consultation_active', 'true');
+              }
+              set({
+                consultationActive: true,
+                inQueue: false,
+                isConsultationFinished: false,
+                activeConsultationId: docSnap.id,
+                pagamento_consulta: true,
+              });
+            } else if (myEntry.status === 'finished') {
+              if (typeof window !== 'undefined') {
+                localStorage.setItem('mecura_pagamento', 'true');
+                localStorage.removeItem('mecura_consultation_active');
+              }
+              set({
+                isConsultationFinished: true,
+                consultationActive: false,
+                pagamento_consulta: true,
+                inQueue: false,
+                activeConsultationId: docSnap.id,
+              });
+            } else {
+              if (typeof window !== 'undefined') {
+                localStorage.setItem('mecura_pagamento', 'true');
+                localStorage.removeItem('mecura_consultation_active');
+              }
+              set({
+                queuePosition: 0,
+                estimatedWaitTime: isPrem ? 5 : 10,
+                inQueue: true,
+                isConsultationFinished: false,
+                consultationActive: false,
+                pagamento_consulta: true,
+                pagamento_premium: isPrem,
+                selectedOffer: myEntry.plan || myEntry.selectedOffer || currentState.selectedOffer || 'basic',
+                activeConsultationId: docSnap.id,
+              });
+            }
+          },
+          (err) => {
+            console.warn('[FIRESTORE QUEUE SELF] Aviso de conexão:', err);
+          }
+        );
       });
+    }
 
-      isInitialLoadQueue = false;
-      
-      set({ queue: queueData });
-      
-      // Update position for current user (if they are a patient)
-      const state = get();
-      
-      if (!isDoctorRoute) {
-        const authUid = auth.currentUser?.uid;
-        const storedPatientId = state.patientId || (typeof window !== 'undefined' ? localStorage.getItem('mecura_patientId') : null);
+    // STAFF ROUTE (/doctor, /psychologist, /admin):
+    // Singleton bounded listener (limit 150) + single initial fallback fetch (NO polling interval!)
+    return acquireSingletonListener('queue_staff', () => {
+      let isInitialLoadQueue = true;
+      const knownWaitingIds = new Set<string>();
+      const prevUnreadStates: Record<string, boolean> = {};
 
-        // Strictly match by authenticated UID first so new users never inherit another patient's queue entry by test CPF/phone/email
-        let myIndex = -1;
-        if (authUid) {
-          myIndex = queueData.findIndex(p => p.id === authUid);
-        } else if (storedPatientId && storedPatientId !== 'patient_id') {
-          myIndex = queueData.findIndex(p => p.id === storedPatientId);
-        }
+      const syncWithServerQueue = async () => {
+        try {
+          const res = await fetchApi('/api/queue');
+          if (!res.ok) return;
+          const resData = await res.json();
+          if (resData.success && Array.isArray(resData.queue) && resData.queue.length > 0) {
+            set((state) => {
+              const currentQueue = state.queue || [];
+              const map = new Map<string, any>();
+              currentQueue.forEach((item) => map.set(item.id, item));
+              resData.queue.forEach((item: any) => {
+                if (!item || !item.id) return;
+                const prev = map.get(item.id) || {};
+                const rawItemPlan = item.plan || item.selectedOffer || prev.plan || prev.selectedOffer;
+                const resolvedItemPlan =
+                  rawItemPlan === 'complete' ||
+                  rawItemPlan === 'premium' ||
+                  rawItemPlan === 'psychologist' ||
+                  rawItemPlan === 'basic'
+                    ? rawItemPlan
+                    : item.isPremium === true
+                      ? 'premium'
+                      : 'basic';
+                const isPrem = resolvedItemPlan === 'premium' || resolvedItemPlan === 'complete';
+                let parsedDate = item.joinedAt ? new Date(item.joinedAt) : prev.joinedAt || new Date();
+                if (isNaN(parsedDate.getTime())) parsedDate = new Date();
 
-        if (myIndex !== -1) {
-          const myEntry = queueData[myIndex];
-          const resolvedConsultationId = myEntry.id;
-          
-          if (state.patientId !== resolvedConsultationId) {
-            set({ patientId: resolvedConsultationId });
-            if (typeof window !== 'undefined') localStorage.setItem('mecura_patientId', resolvedConsultationId);
-          }
+                const resolvedName =
+                  item.patientName &&
+                  typeof item.patientName === 'string' &&
+                  item.patientName.trim().toLowerCase() !== 'paciente'
+                    ? item.patientName.trim()
+                    : prev.patientName &&
+                        typeof prev.patientName === 'string' &&
+                        prev.patientName.trim().toLowerCase() !== 'paciente'
+                      ? prev.patientName.trim()
+                      : (item.patientName || prev.patientName || 'Paciente').trim();
 
-          if (myEntry.status === 'in-consultation') {
-            if (state.inQueue && typeof document !== 'undefined' && document.hidden) {
-              import('../utils/notifications').then(({ showNativeNotification }) => {
-                showNativeNotification('Consulta Iniciada!', 'O médico te chamou para a consulta. Clique para abrir.', '/chat');
+                const resolvedStatus =
+                  (prev.status === 'in-consultation' || prev.status === 'finished') && item.status === 'waiting'
+                    ? prev.status
+                    : item.status || prev.status || 'waiting';
+                const resolvedHasUnread =
+                  resolvedStatus === 'in-consultation' ||
+                  resolvedStatus === 'finished' ||
+                  prev.hasUnread === false
+                    ? false
+                    : item.hasUnread ?? prev.hasUnread ?? false;
+
+                map.set(item.id, {
+                  ...prev,
+                  ...item,
+                  status: resolvedStatus,
+                  hasUnread: resolvedHasUnread,
+                  patientName: resolvedName,
+                  name: resolvedName,
+                  cpf: item.cpf || prev.cpf || '',
+                  phone: item.phone || prev.phone || '',
+                  birthDate: item.birthDate || prev.birthDate || '',
+                  email: item.email || prev.email || '',
+                  answers: { ...(prev.answers || {}), ...(item.answers || {}) },
+                  isPremium: isPrem,
+                  pagamento_premium: isPrem,
+                  plan: resolvedItemPlan,
+                  selectedOffer: resolvedItemPlan,
+                  joinedAt: parsedDate,
+                });
               });
-            }
-            if (typeof window !== 'undefined') {
-              localStorage.setItem('mecura_pagamento', 'true');
-              localStorage.setItem('mecura_consultation_active', 'true');
-            }
-            set({
-              consultationActive: true,
-              inQueue: false,
-              isConsultationFinished: false,
-              activeConsultationId: resolvedConsultationId,
-              pagamento_consulta: true
-            });
-          } else if (myEntry.status === 'finished') {
-            if (typeof window !== 'undefined') {
-              localStorage.setItem('mecura_pagamento', 'true');
-              localStorage.removeItem('mecura_consultation_active');
-            }
-            set({
-              isConsultationFinished: true,
-              consultationActive: false,
-              pagamento_consulta: true,
-              inQueue: false,
-              activeConsultationId: resolvedConsultationId
-            });
-          } else {
-            if (typeof window !== 'undefined') {
-              localStorage.setItem('mecura_pagamento', 'true');
-              localStorage.removeItem('mecura_consultation_active');
-            }
-            const myTargetQueue = myEntry.queueType === 'psychologist' || myEntry.plan === 'psychologist' ? 'psychologist' : 'doctor';
-            const waitingInSameQueue = queueData
-              .filter(p => {
-                if (p.status !== 'waiting') return false;
-                const pQType = p.queueType === 'psychologist' || p.plan === 'psychologist' ? 'psychologist' : 'doctor';
-                return pQType === myTargetQueue;
-              })
-              .sort((a, b) => {
-                const isVipA = !!(a.isPremium || a.plan === 'premium' || a.plan === 'complete');
-                const isVipB = !!(b.isPremium || b.plan === 'premium' || b.plan === 'complete');
-                if (isVipA !== isVipB) return isVipA ? -1 : 1;
-                const tA = a.joinedAt instanceof Date ? a.joinedAt.getTime() : new Date(a.joinedAt || 0).getTime();
-                const tB = b.joinedAt instanceof Date ? b.joinedAt.getTime() : new Date(b.joinedAt || 0).getTime();
-                return tA - tB;
+              const merged = Array.from(map.values()).sort((a, b) => {
+                const timeA = a.joinedAt instanceof Date && !isNaN(a.joinedAt.getTime()) ? a.joinedAt.getTime() : 0;
+                const timeB = b.joinedAt instanceof Date && !isNaN(b.joinedAt.getTime()) ? b.joinedAt.getTime() : 0;
+                return timeA - timeB;
               });
-            const waitingIdx = waitingInSameQueue.findIndex(p => p.id === resolvedConsultationId);
-            const finalPos = waitingIdx >= 0 ? waitingIdx : 0;
-            const isVipEntry = !!(myEntry.isPremium || myEntry.plan === 'premium' || myEntry.plan === 'complete');
-            set({
-              queuePosition: finalPos, // 0 means next
-              estimatedWaitTime: Math.max(1, finalPos + 1) * (isVipEntry ? 5 : 10),
-              inQueue: true,
-              isConsultationFinished: false,
-              consultationActive: false,
-              pagamento_consulta: true,
-              pagamento_premium: isVipEntry,
-              selectedOffer: myEntry.plan || myEntry.selectedOffer || state.selectedOffer || 'basic',
-              activeConsultationId: resolvedConsultationId || authUid
+              return { queue: merged };
             });
           }
+        } catch {
+          // Non-critical background fallback
         }
-      }
-    }, (err) => {
-      console.warn('[FIRESTORE QUEUE] Erro de conexão/cota:', err);
+      };
+
+      // One-time initial sync with server cache (zero polling interval!)
       syncWithServerQueue();
-    });
 
-    return () => {
-      unsubFirestore();
-      clearInterval(serverPollInterval);
-    };
+      const q = query(collection(db, 'queue'), orderBy('joinedAt', 'desc'), limit(150));
+      const unsubFirestore = onSnapshot(
+        q,
+        (snapshot) => {
+          trackClientReads('queue_staff', snapshot.docChanges().length || snapshot.size, snapshot.size * 2048);
+
+          let queueData = snapshot.docs.map((docSnap) => {
+            const data = docSnap.data();
+            const rawDocPlan = data.plan || data.selectedOffer;
+            const resolvedDocPlan =
+              rawDocPlan === 'complete' ||
+              rawDocPlan === 'premium' ||
+              rawDocPlan === 'psychologist' ||
+              rawDocPlan === 'basic'
+                ? rawDocPlan
+                : data.isPremium === true || data.pagamento_premium === true
+                  ? 'premium'
+                  : 'basic';
+            const isPrem = resolvedDocPlan === 'premium' || resolvedDocPlan === 'complete';
+            let parsedJoinedAt = new Date();
+            if (data.joinedAt?.toDate) {
+              parsedJoinedAt = data.joinedAt.toDate();
+            } else if (data.joinedAt) {
+              const parsed = new Date(data.joinedAt);
+              if (!isNaN(parsed.getTime())) parsedJoinedAt = parsed;
+            }
+            const pName = (data.patientName || data.name || 'Paciente').trim();
+            return {
+              id: docSnap.id,
+              patientId: docSnap.id,
+              ...data,
+              patientName: pName,
+              name: pName,
+              isPremium: isPrem,
+              pagamento_premium: isPrem,
+              plan: resolvedDocPlan,
+              selectedOffer: resolvedDocPlan,
+              joinedAt: parsedJoinedAt,
+            };
+          }) as any[];
+
+          const currentStoreQueue = get().queue || [];
+          const mergedMap = new Map<string, any>();
+          currentStoreQueue.forEach((p) => {
+            if (p && p.id && !p.id.startsWith('sample_patient_')) {
+              mergedMap.set(p.id, p);
+            }
+          });
+          queueData.forEach((p) => {
+            if (p && p.id) {
+              const prev = mergedMap.get(p.id) || {};
+              const resolvedName =
+                p.patientName && typeof p.patientName === 'string' && p.patientName.toLowerCase() !== 'paciente'
+                  ? p.patientName
+                  : prev.patientName && typeof prev.patientName === 'string' && prev.patientName.toLowerCase() !== 'paciente'
+                    ? prev.patientName
+                    : p.patientName || prev.patientName || 'Paciente';
+
+              mergedMap.set(p.id, {
+                ...prev,
+                ...p,
+                patientName: resolvedName,
+                name: resolvedName,
+                cpf: p.cpf || prev.cpf || '',
+                phone: p.phone || prev.phone || '',
+                birthDate: p.birthDate || prev.birthDate || '',
+                email: p.email || prev.email || '',
+                answers: { ...(prev.answers || {}), ...(p.answers || {}) },
+              });
+            }
+          });
+          queueData = Array.from(mergedMap.values());
+
+          queueData.sort((a, b) => {
+            const timeA = a.joinedAt instanceof Date && !isNaN(a.joinedAt.getTime()) ? a.joinedAt.getTime() : 0;
+            const timeB = b.joinedAt instanceof Date && !isNaN(b.joinedAt.getTime()) ? b.joinedAt.getTime() : 0;
+            return timeA - timeB;
+          });
+
+          if (!isInitialLoadQueue) {
+            queueData.forEach((p) => {
+              if (p.status === 'waiting' && !knownWaitingIds.has(p.id)) {
+                useAdminStore.getState().addNotification({
+                  id: 'q_' + p.id + '_' + Date.now(),
+                  title: 'Novo Paciente na Fila',
+                  message: `${p.patientName || 'Um paciente'} entrou na fila de atendimento.`,
+                  date: new Date().toISOString(),
+                });
+                showNativeNotification('🔔 Novo Paciente na Fila', `${p.patientName || 'Um paciente'} aguarda atendimento.`, '/doctor');
+              }
+            });
+
+            queueData.forEach((p) => {
+              if (p.hasUnread && !prevUnreadStates[p.id]) {
+                useAdminStore.getState().addNotification({
+                  id: 'msg_' + p.id + '_' + Date.now(),
+                  title: 'Nova Mensagem',
+                  message: `${p.patientName || 'Um paciente'} enviou uma mensagem.`,
+                  date: new Date().toISOString(),
+                });
+                showNativeNotification('💬 Nova Mensagem', `${p.patientName || 'Um paciente'} enviou uma mensagem no chat.`, '/doctor');
+              }
+            });
+          }
+
+          knownWaitingIds.clear();
+          queueData.forEach((p) => {
+            if (p.status === 'waiting') knownWaitingIds.add(p.id);
+            prevUnreadStates[p.id] = !!p.hasUnread;
+          });
+
+          isInitialLoadQueue = false;
+          set({ queue: queueData });
+        },
+        (err) => {
+          console.warn('[FIRESTORE QUEUE] Erro de conexão/cota:', err);
+          syncWithServerQueue();
+        }
+      );
+
+      return () => {
+        unsubFirestore();
+      };
+    });
   },
   
   subscribeToAppointments: () => {
-    console.log("Subscribing to appointments collection...");
-    const q = query(collection(db, 'appointments'));
-    return onSnapshot(q, (snapshot) => {
-      console.log("Appointments snapshot received, size:", snapshot.size);
-      const appointmentsData = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as any[];
-      console.log("Appointments data:", appointmentsData);
-      set({ allAppointments: appointmentsData });
-    }, (error) => {
-      console.error("Error subscribing to appointments:", error);
+    return acquireSingletonListener('appointments', () => {
+      const q = query(collection(db, 'appointments'), limit(150));
+      return onSnapshot(q, (snapshot) => {
+        trackClientReads('appointments', snapshot.docChanges().length || snapshot.size, snapshot.size * 1024);
+        const appointmentsData = snapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data()
+        })) as any[];
+        set({ allAppointments: appointmentsData });
+      }, (error) => {
+        console.error("Error subscribing to appointments:", error);
+      });
     });
   },
   
   subscribeToBlockedDates: () => {
-    console.log("Subscribing to blocked_dates collection...");
-    const q = query(collection(db, 'blocked_dates'));
-    return onSnapshot(q, (snapshot) => {
-      const blocked = snapshot.docs.map(d => ({
-        id: d.id,
-        ...d.data()
-      })) as BlockedDate[];
-      set({ blockedDates: blocked });
-    }, (error) => {
-      console.error("Error subscribing to blocked dates:", error);
+    return acquireSingletonListener('blocked_dates', () => {
+      const q = query(collection(db, 'blocked_dates'), limit(100));
+      return onSnapshot(q, (snapshot) => {
+        trackClientReads('blocked_dates', snapshot.docChanges().length || snapshot.size, snapshot.size * 512);
+        const blocked = snapshot.docs.map(d => ({
+          id: d.id,
+          ...d.data()
+        })) as BlockedDate[];
+        set({ blockedDates: blocked });
+      }, (error) => {
+        console.error("Error subscribing to blocked dates:", error);
+      });
     });
   },
   
@@ -1523,56 +1533,62 @@ export const useStore = create<AppState>((set, get) => ({
   },
 
   subscribeToAllConsultationHistory: () => {
-    const qQueue = query(collection(db, 'queue'), orderBy('joinedAt', 'desc'));
-    return onSnapshot(qQueue, async (snapshot) => {
-      const historyList: ConsultationHistoryItem[] = [];
+    if (!isStaffRoute()) {
+      return () => {};
+    }
+    return acquireSingletonListener('consultation_history', () => {
+      const qQueue = query(collection(db, 'queue'), orderBy('joinedAt', 'desc'), limit(150));
+      return onSnapshot(qQueue, async (snapshot) => {
+        trackClientReads('consultation_history', snapshot.docChanges().length || snapshot.size, snapshot.size * 2048);
+        const historyList: ConsultationHistoryItem[] = [];
 
-      for (const docSnap of snapshot.docs) {
-        const data = docSnap.data();
-        const pId = docSnap.id;
-        const pName = data.patientName || data.name || 'Paciente';
-        const pDate = data.finishedAt?.toDate ? data.finishedAt.toDate() : 
-                     (data.joinedAt?.toDate ? data.joinedAt.toDate() : 
-                     (data.joinedAt ? new Date(data.joinedAt) : new Date()));
-        
-        let intensity = 5;
-        if (data.answers?.intensity !== undefined) {
-          intensity = Number(data.answers.intensity);
-        } else if (data.answers?.symptomIntensity !== undefined) {
-          intensity = Number(data.answers.symptomIntensity);
+        for (const docSnap of snapshot.docs) {
+          const data = docSnap.data();
+          const pId = docSnap.id;
+          const pName = data.patientName || data.name || 'Paciente';
+          const pDate = data.finishedAt?.toDate ? data.finishedAt.toDate() : 
+                       (data.joinedAt?.toDate ? data.joinedAt.toDate() : 
+                       (data.joinedAt ? new Date(data.joinedAt) : new Date()));
+          
+          let intensity = 5;
+          if (data.answers?.intensity !== undefined) {
+            intensity = Number(data.answers.intensity);
+          } else if (data.answers?.symptomIntensity !== undefined) {
+            intensity = Number(data.answers.symptomIntensity);
+          }
+
+          let summary = 'Atendimento médico realizado na plataforma MeCura.';
+          if (data.answers?.objectives && Array.isArray(data.answers.objectives) && data.answers.objectives.length > 0) {
+            summary = `Tratamento para: ${data.answers.objectives.join(', ')}.`;
+          } else if (data.answers?.primaryComplaint) {
+            summary = `Queixa principal: ${data.answers.primaryComplaint}`;
+          } else if (data.lastMessageText) {
+            summary = data.lastMessageText;
+          }
+
+          historyList.push({
+            id: pId,
+            patientId: pId,
+            patientName: pName,
+            email: data.email,
+            phone: data.phone || data.whatsapp || data.answers?.phone || data.answers?.whatsapp,
+            cpf: data.cpf || data.answers?.cpf,
+            birthDate: data.birthDate || data.answers?.birthDate,
+            date: pDate,
+            messages: [],
+            summary: summary,
+            intensity: intensity,
+            status: data.status || 'waiting',
+            isPremium: !!(data.isPremium || data.plan === 'premium' || data.selectedOffer === 'premium' || data.answers?.isPremium),
+            plan: data.plan || data.selectedOffer || 'basic',
+            answers: data.answers || {}
+          });
         }
 
-        let summary = 'Atendimento médico realizado na plataforma MeCura.';
-        if (data.answers?.objectives && Array.isArray(data.answers.objectives) && data.answers.objectives.length > 0) {
-          summary = `Tratamento para: ${data.answers.objectives.join(', ')}.`;
-        } else if (data.answers?.primaryComplaint) {
-          summary = `Queixa principal: ${data.answers.primaryComplaint}`;
-        } else if (data.lastMessageText) {
-          summary = data.lastMessageText;
-        }
-
-        historyList.push({
-          id: pId,
-          patientId: pId,
-          patientName: pName,
-          email: data.email,
-          phone: data.phone || data.whatsapp || data.answers?.phone || data.answers?.whatsapp,
-          cpf: data.cpf || data.answers?.cpf,
-          birthDate: data.birthDate || data.answers?.birthDate,
-          date: pDate,
-          messages: [],
-          summary: summary,
-          intensity: intensity,
-          status: data.status || 'waiting',
-          isPremium: !!(data.isPremium || data.plan === 'premium' || data.selectedOffer === 'premium' || data.answers?.isPremium),
-          plan: data.plan || data.selectedOffer || 'basic',
-          answers: data.answers || {}
-        });
-      }
-
-      set({ consultationHistory: historyList });
-    }, (error) => {
-      console.error("Error subscribing to consultation history:", error);
+        set({ consultationHistory: historyList });
+      }, (error) => {
+        console.error("Error subscribing to consultation history:", error);
+      });
     });
   },
 
@@ -2518,24 +2534,38 @@ export const useStore = create<AppState>((set, get) => ({
     set({ exchangeRate: rate });
   },
   subscribeToExchangeRate: () => {
-    const docRef = doc(db, 'settings', 'exchangeRate');
-    const unsubscribe = onSnapshot(docRef, (docSnap) => {
-      if (docSnap.exists()) {
-        const data = docSnap.data();
-        const numRate = typeof data.rate === 'number' ? data.rate : parseFloat(data.rate);
-        if (!isNaN(numRate) && numRate > 0) {
-          console.log('Exchange rate updated from Firestore:', numRate);
-          if (typeof window !== 'undefined') localStorage.setItem('mecura_exchange_rate', numRate.toString());
-          set({ exchangeRate: numRate });
-        }
-      } else {
-        console.log('Exchange rate document does not exist, using default 5.0');
-        set({ exchangeRate: 5.0 });
+    // One-time cached read (15-min TTL in localStorage) instead of keeping a permanent stream per visitor
+    if (typeof window !== 'undefined') {
+      const lastFetched = Number(localStorage.getItem('mecura_exchange_rate_ts') || '0');
+      const cachedRate = parseFloat(localStorage.getItem('mecura_exchange_rate') || '0');
+      if (!isStaffRoute() && cachedRate > 0 && Date.now() - lastFetched < 15 * 60 * 1000) {
+        return () => {};
       }
-    }, (error) => {
-      handleFirestoreError(error, OperationType.GET, 'settings/exchangeRate');
-    });
-    return unsubscribe;
+    }
+
+    const docRef = doc(db, 'settings', 'exchangeRate');
+    getDoc(docRef)
+      .then((docSnap) => {
+        trackClientReads('exchangeRate_once', 1, 256);
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+          const numRate = typeof data.rate === 'number' ? data.rate : parseFloat(data.rate);
+          if (!isNaN(numRate) && numRate > 0) {
+            if (typeof window !== 'undefined') {
+              localStorage.setItem('mecura_exchange_rate', numRate.toString());
+              localStorage.setItem('mecura_exchange_rate_ts', String(Date.now()));
+            }
+            set({ exchangeRate: numRate });
+          }
+        } else {
+          set({ exchangeRate: 5.0 });
+        }
+      })
+      .catch((error) => {
+        handleFirestoreError(error, OperationType.GET, 'settings/exchangeRate');
+      });
+
+    return () => {};
   },
   updateExchangeRate: async (rate: number | string) => {
     const numRate = typeof rate === 'number' ? rate : parseFloat(String(rate).replace(',', '.'));

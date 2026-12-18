@@ -5,12 +5,13 @@ import fs from "node:fs";
 import { MercadoPagoConfig, Preference, Payment } from 'mercadopago';
 import dotenv from 'dotenv';
 import { initializeApp } from "firebase/app";
-import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs, query, where, addDoc } from "firebase/firestore/lite";
+import { getFirestore, setLogLevel, doc, getDoc, setDoc, deleteDoc, collection, getDocs, query, where, addDoc, limit } from "firebase/firestore/lite";
 import firebaseConfig from "./firebase-applet-config.json";
-import { registerSouCannabisRoutes } from "./src/server/soucannabisApi";
+import { calculateAffiliateCommission } from "./src/utils/commissionCalculator";
 
 dotenv.config();
 
+setLogLevel("silent");
 const firebaseApp = initializeApp(firebaseConfig);
 const db = getFirestore(firebaseApp, firebaseConfig.firestoreDatabaseId);
 
@@ -200,6 +201,7 @@ function startServer() {
           }
           if (fullBase64) {
             const buffer = Buffer.from(fullBase64, 'base64');
+            firestoreTrafficGuard.recordRead("api_files_fallback", 1 + Number(fileData?.chunkCount || 0), buffer.length);
             // Cache to disk
             try { fs.writeFileSync(filePath, buffer); } catch (_) {}
 
@@ -417,9 +419,17 @@ function startServer() {
       const metaCommPct = Number(payment.metadata?.commission_percentage || 0);
       const metaViaLink = Boolean(payment.metadata?.via_link);
       const metaOrigPrice = Number(payment.metadata?.original_price || grossValue);
-      const isLegacyCompletePkg = resolvedPlan === 'complete' && selectedServiceIds.length === 0;
-      const commissionBaseGross = isLegacyCompletePkg ? Math.min(grossValue, 249.90) : grossValue;
-      const metaCommVal = metaCommPct > 0 ? Number(((commissionBaseGross * metaCommPct) / 100).toFixed(2)) : 0;
+      const metaDiscountApplied = Number(Math.max(0, metaOrigPrice - grossValue).toFixed(2));
+      const metaCalc = calculateAffiliateCommission({
+        paidPrice: grossValue,
+        commissionPercentage: metaCommPct,
+        selectedServiceIds,
+        planKey: resolvedPlan,
+        planName: typeLabel,
+        originalPrice: metaOrigPrice,
+        discountApplied: metaDiscountApplied
+      });
+      const metaCommVal = metaCalc.commissionValue;
 
       const paymentDoc: Record<string, any> = {
         mpId: String(payment.id),
@@ -447,6 +457,7 @@ function startServer() {
           couponId: metaCouponId || metaCouponCode,
           affiliateName: metaAffiliateName,
           commissionPercentage: metaCommPct,
+          commissionBaseAmount: metaCalc.baseAmount,
           commissionValue: metaCommVal,
           viaReferralLink: metaViaLink
         } : {})
@@ -586,8 +597,16 @@ function startServer() {
             const alreadyLogged = existingLogs.some((l: any) => l.paymentId && String(l.paymentId) === String(payment.id));
             if (!alreadyLogged) {
               const cPct = Number(couponData.commissionPercentage ?? metaCommPct ?? 0);
-              const cBase = resolvedPlan === 'complete' ? Math.min(val, 249.90) : val;
-              const cVal = cPct > 0 ? Number(((cBase * cPct) / 100).toFixed(2)) : 0;
+              const cCalc = calculateAffiliateCommission({
+                paidPrice: grossValue,
+                commissionPercentage: cPct,
+                selectedServiceIds,
+                planKey: resolvedPlan,
+                planName: typeLabel,
+                originalPrice: metaOrigPrice,
+                discountApplied: metaDiscountApplied,
+                discountPercent: couponData.discountType === 'fixed' ? 0 : Number(couponData.discount || 0)
+              });
               const newUsageEntry = {
                 userId: targetPatientId,
                 userEmail: payerEmail || '',
@@ -596,11 +615,13 @@ function startServer() {
                 userCpf: existingCpf || '',
                 planName: typeLabel,
                 planKey: resolvedPlan,
-                price: val,
+                ...(selectedServiceIds.length > 0 ? { selectedServiceIds } : {}),
+                price: grossValue,
                 originalPrice: metaOrigPrice,
-                discountApplied: Number(Math.max(0, metaOrigPrice - val).toFixed(2)),
+                discountApplied: metaDiscountApplied,
                 commissionPercentage: cPct,
-                commissionValue: cVal,
+                commissionBaseAmount: cCalc.baseAmount,
+                commissionValue: cCalc.commissionValue,
                 commissionPaid: false,
                 viaLink: metaViaLink,
                 paymentId: String(payment.id),
@@ -662,23 +683,173 @@ function startServer() {
     }
   };
 
+  // Permanent Server-Side Firestore Traffic & Egress Ceiling Guardrail
+  const MAX_SERVER_DAILY_READS = Number(process.env.FIRESTORE_MAX_DAILY_READS || 25_000);
+  const MAX_SERVER_DAILY_BYTES = Number(process.env.FIRESTORE_MAX_DAILY_MB || 500) * 1024 * 1024;
+  const firestoreTrafficGuard = {
+    dayKey: new Date().toISOString().slice(0, 10),
+    dailyReads: 0,
+    dailyBytes: 0,
+    blockedReads: 0,
+    byRoute: {} as Record<string, { reads: number; bytes: number }>,
+    warnedThreshold: false,
+    warnedCap: false,
+    resetIfNewDay() {
+      const today = new Date().toISOString().slice(0, 10);
+      if (this.dayKey !== today) {
+        this.dayKey = today;
+        this.dailyReads = 0;
+        this.dailyBytes = 0;
+        this.blockedReads = 0;
+        this.byRoute = {};
+        this.warnedThreshold = false;
+        this.warnedCap = false;
+      }
+    },
+    canRead(): boolean {
+      this.resetIfNewDay();
+      if (this.dailyReads >= MAX_SERVER_DAILY_READS || this.dailyBytes >= MAX_SERVER_DAILY_BYTES) {
+        this.blockedReads += 1;
+        if (!this.warnedCap) {
+          this.warnedCap = true;
+          console.warn(
+            `[FIRESTORE GUARD] Daily safety ceiling reached (${this.dailyReads} reads / ${(
+              this.dailyBytes /
+              (1024 * 1024)
+            ).toFixed(1)} MB). Serving non-critical reads from server cache until UTC midnight.`
+          );
+        }
+        return false;
+      }
+      return true;
+    },
+    recordRead(route: string, docCount: number, estimatedBytes = 0) {
+      this.resetIfNewDay();
+      const docs = Math.max(0, docCount);
+      const bytes = Math.max(0, estimatedBytes);
+      this.dailyReads += docs;
+      this.dailyBytes += bytes;
+      if (!this.byRoute[route]) this.byRoute[route] = { reads: 0, bytes: 0 };
+      this.byRoute[route].reads += docs;
+      this.byRoute[route].bytes += bytes;
+
+      if (
+        !this.warnedThreshold &&
+        (this.dailyReads >= MAX_SERVER_DAILY_READS * 0.8 || this.dailyBytes >= MAX_SERVER_DAILY_BYTES * 0.8)
+      ) {
+        this.warnedThreshold = true;
+        console.warn(
+          `[FIRESTORE GUARD] Warning: reached 80% of daily server traffic budget (${this.dailyReads}/${MAX_SERVER_DAILY_READS} reads, ${(
+            this.dailyBytes /
+            (1024 * 1024)
+          ).toFixed(1)} MB).`
+        );
+      }
+    },
+    getStatus() {
+      this.resetIfNewDay();
+      return {
+        dayKey: this.dayKey,
+        dailyReads: this.dailyReads,
+        maxDailyReads: MAX_SERVER_DAILY_READS,
+        dailyEstimatedMB: Number((this.dailyBytes / (1024 * 1024)).toFixed(2)),
+        maxDailyMB: Number((MAX_SERVER_DAILY_BYTES / (1024 * 1024)).toFixed(2)),
+        blockedReads: this.blockedReads,
+        safeModeActive: this.dailyReads >= MAX_SERVER_DAILY_READS || this.dailyBytes >= MAX_SERVER_DAILY_BYTES,
+        byRoute: this.byRoute,
+      };
+    },
+  };
+
+  app.get("/api/admin/firestore-guard", (_req, res) => {
+    res.json({ success: true, guard: firestoreTrafficGuard.getStatus() });
+  });
+
+  // Circuit breaker, 30s cache TTL, bounded reads (limit 150) e deduplicação em memória
+  let firestoreQueueBlockedUntil = 0;
+  let lastQueueBillingLogAt = 0;
+  let cachedFsQueue: any[] | null = null;
+  let cachedFsQueueAt = 0;
+  let inflightFsQueuePromise: Promise<any[]> | null = null;
+
+  const invalidateQueueReadCache = () => {
+    cachedFsQueueAt = 0;
+  };
+
+  const isBillingOrQuotaError = (err: any): boolean => {
+    const msg = String(err?.message || err || "").toLowerCase();
+    return (
+      msg.includes("requires billing to be enabled") ||
+      msg.includes("billing") ||
+      msg.includes("quota exceeded") ||
+      msg.includes("resource-exhausted")
+    );
+  };
+
+  const fetchFirestoreQueueSafely = async (): Promise<any[]> => {
+    const now = Date.now();
+    if (now < firestoreQueueBlockedUntil) {
+      return cachedFsQueue || [];
+    }
+    if (cachedFsQueue && now - cachedFsQueueAt < 30_000) {
+      return cachedFsQueue;
+    }
+    if (!firestoreTrafficGuard.canRead()) {
+      return cachedFsQueue || [];
+    }
+    if (inflightFsQueuePromise) {
+      return inflightFsQueuePromise;
+    }
+    inflightFsQueuePromise = (async () => {
+      const attemptFetch = async () => {
+        const snap = await Promise.race([
+          getDocs(query(collection(db, "queue"), limit(150))),
+          new Promise<any>((_, reject) => setTimeout(() => reject(new Error("Timeout")), 2500))
+        ]);
+        if (snap && snap.docs) {
+          const rows = snap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
+          const estBytes = Buffer.byteLength(JSON.stringify(rows), "utf8");
+          firestoreTrafficGuard.recordRead("api_queue", rows.length, estBytes);
+          cachedFsQueue = rows;
+          cachedFsQueueAt = Date.now();
+          return rows;
+        }
+        return cachedFsQueue || [];
+      };
+
+      try {
+        return await attemptFetch();
+      } catch (firstErr: any) {
+        if (isBillingOrQuotaError(firstErr)) {
+          await new Promise((r) => setTimeout(r, 350));
+          try {
+            return await attemptFetch();
+          } catch (secondErr: any) {
+            if (isBillingOrQuotaError(secondErr)) {
+              firestoreQueueBlockedUntil = Date.now() + 15_000;
+              if (Date.now() - lastQueueBillingLogAt > 60_000) {
+                lastQueueBillingLogAt = Date.now();
+                console.warn(
+                  "[FIRESTORE] Leitura da fila em modo de contingência (propagação/faturamento GCP). Usando cache local do servidor."
+                );
+              }
+            }
+          }
+        }
+        return cachedFsQueue || [];
+      } finally {
+        inflightFsQueuePromise = null;
+      }
+    })();
+    return inflightFsQueuePromise;
+  };
+
   // ROTA: Buscar fila de pacientes (garante entrega ao médico mesmo com cota do Firestore)
   app.get("/api/queue", async (req, res) => {
     try {
       const serverQueue = loadServerQueue();
       try {
-        let fsQueue: any[] = [];
-        try {
-          const snap = await Promise.race([
-            getDocs(collection(db, "queue")),
-            new Promise<any>((_, reject) => setTimeout(() => reject(new Error("Timeout")), 1500))
-          ]);
-          if (snap && snap.docs) {
-            fsQueue = snap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
-          }
-        } catch (snapErr) {
-          // Fast fallback to serverQueue
-        }
+        const fsQueue = await fetchFirestoreQueueSafely();
         const map = new Map<string, any>();
         // Populate from server fallback first
         serverQueue.forEach(item => map.set(item.id, item));
@@ -692,7 +863,7 @@ function startServer() {
           });
         });
         const merged = Array.from(map.values());
-        return res.json({ success: true, queue: merged });
+        return res.json({ success: true, queue: merged, billingRequired: Date.now() < firestoreQueueBlockedUntil });
       } catch (fsErr) {
         return res.json({ success: true, queue: serverQueue, fallback: true });
       }
@@ -801,6 +972,7 @@ function startServer() {
         currentQueue.unshift(cleanPatient);
       }
       saveServerQueue(currentQueue);
+      invalidateQueueReadCache();
       res.json({ success: true, patient: cleanPatient });
 
       // Non-blocking background Firestore sync with timeout
@@ -879,6 +1051,7 @@ function startServer() {
         }
         saveServerQueue(currentQueue);
       }
+      invalidateQueueReadCache();
 
       res.json({ success: true, patientId, status });
 
@@ -1018,10 +1191,16 @@ function startServer() {
           (userData.pagamento_consulta === true || userData.hasPaid === true || userData.isPaid === true || userData.inQueue === true || userData.consultationStatus === 'waiting' || userData.consultationStatus === 'in-consultation')
         );
 
-        // 3b. Checar coleção payments por patientId ou email real nas últimas 48h
+        // 3b. Checar coleção payments por patientId (targeted query, never full collection scan!)
         let recentUnconsumedPayment: any = null;
         try {
-          const paymentsSnap = await getDocs(collection(db, "payments"));
+          const paymentsQuery = targetId
+            ? query(collection(db, "payments"), where("patientId", "==", targetId), limit(25))
+            : cleanEmail
+              ? query(collection(db, "payments"), where("payerEmail", "==", cleanEmail), limit(25))
+              : query(collection(db, "payments"), limit(50));
+          const paymentsSnap = await getDocs(paymentsQuery);
+          firestoreTrafficGuard.recordRead("verify_payment_lookup", paymentsSnap.size, paymentsSnap.size * 1024);
           for (const pDoc of paymentsSnap.docs) {
             const p = pDoc.data();
             const pIdMatch = !!(targetId && p.patientId && p.patientId === targetId);
@@ -1179,8 +1358,9 @@ function startServer() {
       const data = await response.json();
       const rawResults = (data.results || []).filter((p: any) => isMecuraPayment(p));
 
-      // Carrega pagamentos atuais do Firestore para preservar dados de pacientes e limpar duplicatas/transações pessoais
-      const existingSnap = await getDocs(collection(db, "payments"));
+      // Carrega pagamentos recentes do Firestore (limitado para evitar egress irrestrito)
+      const existingSnap = await getDocs(query(collection(db, "payments"), limit(200)));
+      firestoreTrafficGuard.recordRead("mp_payments_sync", existingSnap.size, existingSnap.size * 1024);
       const existingByMpId = new Map<string, any[]>();
       existingSnap.docs.forEach((d) => {
         const pd = d.data();
@@ -2094,8 +2274,9 @@ Regras:
     const { title, body, url } = req.body;
     try {
       const usersRef = collection(db, 'users');
-      const q = query(usersRef, where('role', '==', 'admin'));
+      const q = query(usersRef, where('role', '==', 'admin'), limit(25));
       const querySnapshot = await getDocs(q);
+      firestoreTrafficGuard.recordRead("send_admin_push", querySnapshot.size, querySnapshot.size * 1024);
 
       const promises: Promise<any>[] = [];
       querySnapshot.forEach((docSnap) => {
@@ -2104,16 +2285,6 @@ Regras:
           promises.push(webpush.sendNotification(userData.pushSubscription, JSON.stringify({ title, body, url }), { urgency: 'high', TTL: 86400 }).catch(e => console.error('Admin push error', e)));
         }
       });
-
-      if (promises.length === 0) {
-        const allUsersSnapshot = await getDocs(usersRef);
-        allUsersSnapshot.forEach(docSnap => {
-          const uData = docSnap.data();
-          if (uData.pushSubscription) {
-            promises.push(webpush.sendNotification(uData.pushSubscription, JSON.stringify({ title, body, url }), { urgency: 'high', TTL: 86400 }).catch(e => console.error('Admin push error', e)));
-          }
-        });
-      }
 
       await Promise.all(promises);
       res.json({ success: true, count: promises.length });
@@ -2126,7 +2297,8 @@ Regras:
   app.get('/api/debug-users', async (req, res) => {
     try {
       const usersRef = collection(db, 'users');
-      const snapshot = await getDocs(usersRef);
+      const snapshot = await getDocs(query(usersRef, limit(50)));
+      firestoreTrafficGuard.recordRead("debug_users", snapshot.size, snapshot.size * 1024);
       const users: any[] = [];
       snapshot.forEach(docSnap => users.push({ id: docSnap.id, ...docSnap.data() }));
       res.json(users);
@@ -2164,8 +2336,181 @@ Regras:
     }
   });
 
-  // Sou Cannabis — API de Associados (OAuth server-side + cadastro, consulta e exclusão)
-  registerSouCannabisRoutes(app, db);
+  // Portal do Parceiro (Afiliados / Donos de Cupom): Login e consulta isolada de cliques, vendas e comissões
+  app.post("/api/affiliate/login", async (req, res) => {
+    try {
+      const rawUsername = typeof req.body?.username === "string" ? req.body.username : "";
+      const rawPassword = typeof req.body?.password === "string" ? req.body.password : "";
+      const cleanUsername = rawUsername.trim().toLowerCase().replace(/\s+/g, "");
+      const cleanPassword = rawPassword.trim();
+
+      if (!cleanUsername || !cleanPassword) {
+        return res.status(400).json({
+          success: false,
+          error: "Informe seu usuário e senha para acessar o painel."
+        });
+      }
+
+      // Indexed query by portalUsername (1-2 docs max, never scans entire coupons collection)
+      const qCoupons = query(
+        collection(db, "coupons"),
+        where("portalUsername", "==", cleanUsername),
+        limit(25)
+      );
+      const snap = await getDocs(qCoupons);
+      firestoreTrafficGuard.recordRead("affiliate_portal_login", snap.size, snap.size * 2048);
+
+      const matchedDocs = snap.docs.filter((d) => {
+        const data = d.data();
+        return String(data.portalPassword || "").trim() === cleanPassword;
+      });
+
+      if (matchedDocs.length === 0) {
+        return res.status(401).json({
+          success: false,
+          error: "Usuário ou senha incorretos. Verifique com o administrador."
+        });
+      }
+
+      const maskPatientName = (rawName?: string, rawEmail?: string): string => {
+        const cleaned = (rawName || "").trim();
+        if (cleaned && cleaned.toLowerCase() !== "paciente") {
+          const parts = cleaned.split(/\s+/).filter(Boolean);
+          if (parts.length === 1) return parts[0];
+          return `${parts[0]} ${parts[parts.length - 1].charAt(0).toUpperCase()}.`;
+        }
+        if (rawEmail && rawEmail.includes("@")) {
+          const prefix = rawEmail.split("@")[0];
+          return `${prefix.slice(0, 3)}***`;
+        }
+        return "Paciente Mecura";
+      };
+
+      let partnerName = "";
+      let partnerPixOrPhone = "";
+      const partnerCoupons: any[] = [];
+      const partnerSales: any[] = [];
+
+      for (const d of matchedDocs) {
+        const c = d.data();
+        if (!partnerName && c.affiliateName) partnerName = String(c.affiliateName);
+        if (!partnerPixOrPhone && c.affiliatePixOrPhone) partnerPixOrPhone = String(c.affiliatePixOrPhone);
+
+        const defaultCommPct = Number(c.commissionPercentage || 0);
+        const logs: any[] = Array.isArray(c.usageLogs) ? c.usageLogs : [];
+        const couponCode = String(c.code || d.id).toUpperCase();
+        const clicks = Number(c.linkClicks || 0);
+
+        let couponRevenue = 0;
+        let couponCommissionTotal = 0;
+        let couponCommissionPaid = 0;
+        let couponCommissionPending = 0;
+
+        logs.forEach((log, idx) => {
+          const paidPrice = Number(log.price ?? 0);
+          const pct = log.commissionPercentage !== undefined ? Number(log.commissionPercentage) : defaultCommPct;
+          const calc = calculateAffiliateCommission({
+            paidPrice,
+            commissionPercentage: pct,
+            selectedServiceIds: Array.isArray(log.selectedServiceIds) ? log.selectedServiceIds : undefined,
+            planKey: log.planKey,
+            planName: log.planName,
+            originalPrice: log.originalPrice !== undefined ? Number(log.originalPrice) : undefined,
+            discountApplied: log.discountApplied !== undefined ? Number(log.discountApplied) : undefined,
+            discountPercent: c.discountType === 'fixed' ? 0 : Number(c.discount || 0)
+          });
+          const commVal = calc.commissionValue;
+          const isPaid = Boolean(log.commissionPaid);
+
+          couponRevenue += paidPrice;
+          couponCommissionTotal += commVal;
+          if (isPaid) {
+            couponCommissionPaid += commVal;
+          } else {
+            couponCommissionPending += commVal;
+          }
+
+          partnerSales.push({
+            id: `${d.id}_${idx}`,
+            couponId: d.id,
+            couponCode,
+            patientLabel: maskPatientName(log.userName, log.userEmail),
+            planName: log.planName || "Consulta",
+            price: Number(paidPrice.toFixed(2)),
+            commissionPercentage: pct,
+            commissionBaseAmount: Number(calc.baseAmount.toFixed(2)),
+            hasExcludedServices: calc.hasExcludedServices,
+            exclusionNote: calc.exclusionNote || null,
+            commissionValue: Number(commVal.toFixed(2)),
+            commissionPaid: isPaid,
+            commissionPaidAt: log.commissionPaidAt || null,
+            viaLink: Boolean(log.viaLink),
+            usedAt: log.usedAt || null
+          });
+        });
+
+        const totalUses = logs.length > 0 ? logs.length : Number(c.usedCount || 0);
+
+        partnerCoupons.push({
+          id: d.id,
+          code: couponCode,
+          discount: Number(c.discount || 0),
+          active: c.active !== undefined ? Boolean(c.active) : true,
+          commissionPercentage: defaultCommPct,
+          targetPlan: c.targetPlan || "all",
+          linkClicks: clicks,
+          usedCount: totalUses,
+          revenue: Number(couponRevenue.toFixed(2)),
+          commissionTotal: Number(couponCommissionTotal.toFixed(2)),
+          commissionPaid: Number(couponCommissionPaid.toFixed(2)),
+          commissionPending: Number(couponCommissionPending.toFixed(2))
+        });
+      }
+
+      partnerSales.sort((a, b) => {
+        const tA = a.usedAt ? new Date(a.usedAt).getTime() : 0;
+        const tB = b.usedAt ? new Date(b.usedAt).getTime() : 0;
+        return tB - tA;
+      });
+
+      const totals = partnerCoupons.reduce(
+        (acc, c) => ({
+          clicks: acc.clicks + c.linkClicks,
+          salesCount: acc.salesCount + c.usedCount,
+          revenue: Number((acc.revenue + c.revenue).toFixed(2)),
+          commissionTotal: Number((acc.commissionTotal + c.commissionTotal).toFixed(2)),
+          commissionPaid: Number((acc.commissionPaid + c.commissionPaid).toFixed(2)),
+          commissionPending: Number((acc.commissionPending + c.commissionPending).toFixed(2))
+        }),
+        {
+          clicks: 0,
+          salesCount: 0,
+          revenue: 0,
+          commissionTotal: 0,
+          commissionPaid: 0,
+          commissionPending: 0
+        }
+      );
+
+      return res.json({
+        success: true,
+        partner: {
+          username: cleanUsername,
+          name: partnerName || cleanUsername,
+          pixOrPhone: partnerPixOrPhone || ""
+        },
+        coupons: partnerCoupons,
+        sales: partnerSales,
+        totals
+      });
+    } catch (err: any) {
+      console.error("[AFFILIATE PORTAL] Erro no login:", err);
+      return res.status(500).json({
+        success: false,
+        error: "Erro ao consultar dados do parceiro. Tente novamente em instantes."
+      });
+    }
+  });
 
   // Only use Vite dev middleware when explicitly running `tsx server.ts` in development.
   // When running from compiled `dist/server.cjs` or `server.js` (e.g. on Hostinger), always serve static `dist/` or `prod_bundle/` and `public/` synchronously.

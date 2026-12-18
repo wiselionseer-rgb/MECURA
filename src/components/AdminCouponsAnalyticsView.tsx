@@ -34,7 +34,9 @@ import {
   ListChecks,
   Users,
   SlidersHorizontal,
-  ArrowUpRight
+  ArrowUpRight,
+  KeyRound,
+  ExternalLink
 } from 'lucide-react';
 import { Button } from './ui/Button';
 import type { Coupon, CouponCommissionEntryInput } from '../store/useAdminStore';
@@ -45,13 +47,18 @@ export interface ResolvedCouponSale {
   email: string;
   phone: string;
   planName: string;
+  planKey?: string;
+  selectedServiceIds?: string[];
   price: number;
+  originalPrice?: number;
   usedAt: string;
   viaLink: boolean;
   commissionPercentage: number;
   commissionValue: number;
   commissionBaseAmount?: number;
   isCappedToVipBase?: boolean;
+  hasExcludedServices?: boolean;
+  exclusionNote?: string;
   commissionPaid: boolean;
   logIndex?: number;
 }
@@ -188,7 +195,10 @@ function toCommissionInput(sale: FlatCouponSale): CouponCommissionEntryInput {
     userName: sale.name,
     userPhone: sale.phone,
     planName: sale.planName,
+    planKey: sale.planKey,
+    selectedServiceIds: sale.selectedServiceIds,
     price: sale.price,
+    originalPrice: sale.originalPrice,
     usedAt: sale.usedAt,
     viaLink: sale.viaLink,
     commissionPercentage: sale.commissionPercentage,
@@ -845,6 +855,30 @@ export const AdminCouponsAnalyticsView: React.FC<AdminCouponsAnalyticsViewProps>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            onClick={() => {
+              const portalUrl = `${(shareDomain || window.location.origin).replace(/\/+$/, '')}/parceiro`;
+              handleCopyText('portal_url', portalUrl, 'Link do Portal do Parceiro (/parceiro) copiado!');
+            }}
+            className="px-3.5 py-2 rounded-xl bg-[#161622] hover:bg-[#1E1E2E] text-white border border-mecura-neon/35 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            title="Copiar link do portal de login dos parceiros (/parceiro)"
+          >
+            {copiedKey === 'portal_url' ? (
+              <Check className="w-3.5 h-3.5 text-mecura-neon" />
+            ) : (
+              <KeyRound className="w-3.5 h-3.5 text-mecura-neon" />
+            )}
+            <span>{copiedKey === 'portal_url' ? 'Link Copiado' : 'Portal Parceiro'}</span>
+          </button>
+          <a
+            href="/parceiro"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="p-2 rounded-xl bg-[#161622] hover:bg-[#1E1E2E] text-[#8A8A9E] hover:text-mecura-neon border border-[#262636] transition-colors shrink-0"
+            title="Abrir Portal do Parceiro em nova aba"
+          >
+            <ExternalLink className="w-4 h-4" />
+          </a>
           <button
             onClick={handleExportCsv}
             className="px-3.5 py-2 rounded-xl bg-[#161622] hover:bg-[#1E1E2E] text-white border border-[#262636] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
@@ -1619,9 +1653,11 @@ export const AdminCouponsAnalyticsView: React.FC<AdminCouponsAnalyticsViewProps>
                                 </td>
                                 <td className="py-2.5 pr-3 text-right font-mono tabular-nums font-semibold text-amber-300 whitespace-nowrap">
                                   <div>{formatBRL(sale.commissionValue)} ({sale.commissionPercentage}%)</div>
-                                  {sale.isCappedToVipBase && (
+                                  {(sale.hasExcludedServices || sale.isCappedToVipBase) && (
                                     <div className="text-[10px] font-normal text-[#8A8A9E]">
-                                      base {formatBRL(sale.commissionBaseAmount ?? 249.9)}
+                                      {sale.commissionValue <= 0
+                                        ? (sale.exclusionNote || 'Sem comissão')
+                                        : `base líq. ${formatBRL(sale.commissionBaseAmount ?? 0)}${sale.exclusionNote ? ` · ${sale.exclusionNote}` : ''}`}
                                     </div>
                                   )}
                                 </td>
@@ -1816,14 +1852,20 @@ export const AdminCouponsAnalyticsView: React.FC<AdminCouponsAnalyticsViewProps>
                               {formatBRL(sale.commissionValue)}{' '}
                               <span className="text-[#8A8A9E] font-normal">({sale.commissionPercentage}%)</span>
                             </span>
-                            {sale.isCappedToVipBase && (
+                            {(sale.hasExcludedServices || sale.isCappedToVipBase) && (
                               <div className="text-[10px] font-normal text-[#8A8A9E]">
-                                base {formatBRL(sale.commissionBaseAmount ?? 249.9)}
+                                base líq. {formatBRL(sale.commissionBaseAmount ?? 0)}
+                                {sale.exclusionNote ? ` · ${sale.exclusionNote}` : ''}
                               </div>
                             )}
                           </div>
                         ) : (
-                          <span className="text-[#6F6F85]">R$ 0,00</span>
+                          <div>
+                            <span className="text-[#6F6F85]">R$ 0,00</span>
+                            {sale.exclusionNote && (
+                              <div className="text-[10px] font-normal text-[#8A8A9E]">{sale.exclusionNote}</div>
+                            )}
+                          </div>
                         )}
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap">
@@ -2042,6 +2084,15 @@ export const AdminCouponsAnalyticsView: React.FC<AdminCouponsAnalyticsViewProps>
                           <span className="font-mono tabular-nums">
                             Hoje: <strong className="text-white">{cToday}</strong> · Mês: <strong className="text-white">{cMonth}</strong> · Total: <strong className="text-white">{realCount}</strong> · Cliques: <strong className="text-sky-300">{coupon.linkClicks || 0}</strong>
                           </span>
+                          <span>·</span>
+                          <span className="font-mono">
+                            Portal:{' '}
+                            {coupon.portalUsername ? (
+                              <strong className="text-mecura-neon">{coupon.portalUsername}</strong>
+                            ) : (
+                              <span className="text-[#6F6F85]">sem login</span>
+                            )}
+                          </span>
                         </div>
                       </div>
 
@@ -2071,6 +2122,38 @@ export const AdminCouponsAnalyticsView: React.FC<AdminCouponsAnalyticsViewProps>
                           <span>{copiedKey === `url_${coupon.id}` ? 'Copiado' : 'Copiar Link'}</span>
                         </button>
 
+                        {coupon.portalUsername && coupon.portalPassword ? (
+                          <button
+                            onClick={() => {
+                              const portalUrl = `${(shareDomain || window.location.origin).replace(/\/+$/, '')}/parceiro`;
+                              const accessMsg = `Olá${coupon.affiliateName ? ` ${coupon.affiliateName}` : ''}! Seu acesso ao Portal de Parceiro Mecura:\n\n🔗 Painel de Cliques, Vendas e Comissões:\n${portalUrl}\n👤 Usuário: ${coupon.portalUsername}\n🔑 Senha: ${coupon.portalPassword}\n\n🎟️ Cupom: ${coupon.code} (${coupon.discount}% OFF)\n🌐 Link Rastreável:\n${shareUrl}`;
+                              handleCopyText(
+                                `access_${coupon.id}`,
+                                accessMsg,
+                                `Acesso do parceiro (${coupon.portalUsername}) copiado!`
+                              );
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-mecura-neon/10 hover:bg-mecura-neon/20 text-mecura-neon border border-mecura-neon/35 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            title={`Usuário: ${coupon.portalUsername} • Clique para copiar acesso completo`}
+                          >
+                            {copiedKey === `access_${coupon.id}` ? (
+                              <Check className="w-3.5 h-3.5" />
+                            ) : (
+                              <KeyRound className="w-3.5 h-3.5" />
+                            )}
+                            <span>{copiedKey === `access_${coupon.id}` ? 'Acesso Copiado' : 'Copiar Acesso'}</span>
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => handleOpenEditCoupon(coupon)}
+                            className="px-2.5 py-1.5 rounded-lg bg-[#1F1F2E] hover:bg-[#28283B] text-[#C5C5D8] hover:text-white border border-[#2F2F45] text-xs font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            title="Criar usuário e senha para este parceiro acessar o portal"
+                          >
+                            <KeyRound className="w-3.5 h-3.5 text-amber-400" />
+                            <span>Criar Login</span>
+                          </button>
+                        )}
+
                         <button
                           onClick={() => setExpandedCouponLinks(prev => ({ ...prev, [coupon.id]: !prev[coupon.id] }))}
                           className="px-2.5 py-1.5 rounded-lg bg-[#1F1F2E] hover:bg-[#28283B] text-white border border-[#2F2F45] text-xs font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
@@ -2082,7 +2165,7 @@ export const AdminCouponsAnalyticsView: React.FC<AdminCouponsAnalyticsViewProps>
                         <button
                           onClick={() => handleOpenEditCoupon(coupon)}
                           className="px-2.5 py-1.5 rounded-lg bg-[#1F1F2E] hover:bg-[#28283B] text-white border border-[#2F2F45] text-xs font-medium inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                          title="Editar responsável, PIX e porcentagem de comissão"
+                          title="Editar responsável, login/senha, PIX e porcentagem de comissão"
                         >
                           <Edit2 className="w-3.5 h-3.5 text-mecura-neon" />
                           <span>Editar</span>

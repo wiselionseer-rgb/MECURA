@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../components/ui/Button';
-import { ChevronLeft, ShieldCheck, MessageSquare, FileText, Package, Activity, ChevronRight, Sparkles, User, Settings, Stethoscope, Brain, Sprout, X } from 'lucide-react';
+import { ChevronLeft, ShieldCheck, MessageSquare, FileText, Package, Activity, ChevronRight, Sparkles, User, Settings, Stethoscope, Brain, Sprout, Ticket, X } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import { useAdminStore } from '../store/useAdminStore';
 import { auth } from '../firebase';
@@ -677,7 +677,7 @@ export function WelcomeScreen() {
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.95, opacity: 0, y: 20 }}
               transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-              className="bg-[#060D08] border border-white/10 rounded-[32px] p-8 w-full max-w-md relative shadow-2xl"
+              className="bg-[#060D08] border border-white/10 rounded-[32px] p-6 sm:p-8 w-full max-w-md relative shadow-2xl"
             >
               <button 
                 onClick={() => setShowProfessionalModal(false)}
@@ -686,12 +686,12 @@ export function WelcomeScreen() {
                 <X className="w-5 h-5" />
               </button>
 
-              <h2 className="text-3xl font-serif font-bold text-white mb-8 text-center tracking-tight">
+              <h2 className="text-3xl font-serif font-bold text-white mb-7 text-center tracking-tight">
                 Acesso <span className="text-mecura-neon italic font-light">Restrito</span>
               </h2>
 
               {!loginType ? (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 gap-3">
                   <button
                     onClick={() => setLoginType('admin')}
                     className="flex flex-col items-center justify-center gap-3 bg-[#0A0A0F] border border-white/5 rounded-2xl p-4 sm:p-5 hover:border-mecura-neon/30 hover:bg-mecura-neon/5 transition-all duration-300 group shadow-lg cursor-pointer"
@@ -699,7 +699,7 @@ export function WelcomeScreen() {
                     <div className="w-12 h-12 rounded-full bg-[#161622] border border-white/5 flex items-center justify-center group-hover:scale-110 transition-transform duration-300 shadow-inner">
                       <Settings className="w-5 h-5 text-mecura-neon" />
                     </div>
-                    <span className="text-white font-medium text-xs sm:text-sm tracking-wide text-center">Administração</span>
+                    <span className="text-white font-medium text-xs sm:text-sm tracking-wide text-center leading-tight">Administração</span>
                   </button>
 
                   <button
@@ -709,7 +709,7 @@ export function WelcomeScreen() {
                     <div className="w-12 h-12 rounded-full bg-[#161622] border border-white/5 flex items-center justify-center group-hover:scale-110 transition-transform duration-300 shadow-inner">
                       <Stethoscope className="w-5 h-5 text-mecura-neon" />
                     </div>
-                    <span className="text-white font-medium text-xs sm:text-sm tracking-wide text-center">Área Médica</span>
+                    <span className="text-white font-medium text-xs sm:text-sm tracking-wide text-center leading-tight">Área Médica</span>
                   </button>
 
                   <button
@@ -719,7 +719,20 @@ export function WelcomeScreen() {
                     <div className="w-12 h-12 rounded-full bg-[#161622] border border-purple-500/30 flex items-center justify-center group-hover:scale-110 transition-transform duration-300 shadow-inner">
                       <Brain className="w-5 h-5 text-purple-400" />
                     </div>
-                    <span className="text-white font-medium text-xs sm:text-sm tracking-wide text-center">Área do Psicólogo</span>
+                    <span className="text-white font-medium text-xs sm:text-sm tracking-wide text-center leading-tight">Área do Psicólogo</span>
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setShowProfessionalModal(false);
+                      navigate('/parceiro');
+                    }}
+                    className="flex flex-col items-center justify-center gap-3 bg-[#0A0A0F] border border-emerald-500/20 rounded-2xl p-4 sm:p-5 hover:border-emerald-400/40 hover:bg-emerald-500/10 transition-all duration-300 group shadow-lg cursor-pointer"
+                  >
+                    <div className="w-12 h-12 rounded-full bg-[#161622] border border-emerald-500/30 flex items-center justify-center group-hover:scale-110 transition-transform duration-300 shadow-inner">
+                      <Ticket className="w-5 h-5 text-emerald-400" />
+                    </div>
+                    <span className="text-white font-medium text-xs sm:text-sm tracking-wide text-center leading-tight">Área do Parceiro</span>
                   </button>
                 </div>
               ) : (

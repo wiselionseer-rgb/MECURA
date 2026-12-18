@@ -1,10 +1,10 @@
 import { db, auth } from '../firebase';
 import { setDoc, doc } from 'firebase/firestore';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../components/ui/Button';
 import { useStore } from '../store/useStore';
-import { useAdminStore, Coupon } from '../store/useAdminStore';
+import { useAdminStore, Coupon, ensureCouponsLoaded } from '../store/useAdminStore';
 import { calculateAffiliateCommission } from '../utils/commissionCalculator';
 import { fetchApi } from '../utils/apiClient';
 import {
@@ -122,6 +122,10 @@ export function CheckoutScreen() {
   const navigate = useNavigate();
   const { userName, joinQueue, setPagamentoConsulta, setPagamentoPremium, selectedOffer, setSelectedOffer, incrementBonus } = useStore();
   const { coupons, useCoupon } = useAdminStore();
+
+  useEffect(() => {
+    ensureCouponsLoaded();
+  }, []);
 
   const [step, setStep] = useState<'services' | 'checkout'>('services');
   const [activeCategory, setActiveCategory] = useState<'all' | ServiceCategory>('all');
@@ -602,12 +606,17 @@ export function CheckoutScreen() {
 
     const offerBaseVal = calculateServicesTotal(currentIds);
     const paidAmount = finalPrice > 0 || appliedCoupon ? finalPrice : offerBaseVal;
+    const discountAppliedAmount = Number(Math.max(0, offerBaseVal - paidAmount).toFixed(2));
     const commPct = Number(couponToConsume?.commissionPercentage || 0);
-    const { commissionValue: commVal } = calculateAffiliateCommission({
+    const { baseAmount: commBase, commissionValue: commVal } = calculateAffiliateCommission({
       paidPrice: paidAmount,
       commissionPercentage: commPct,
+      selectedServiceIds: currentIds,
       planKey: finalPlan,
-      planName: summaryLabel
+      planName: summaryLabel,
+      originalPrice: offerBaseVal,
+      discountApplied: discountAppliedAmount,
+      discountPercent: couponToConsume?.discountType === 'fixed' ? 0 : Number(couponToConsume?.discount || 0)
     });
     const resolvedPaymentId = String(mpIdCustom || pixData?.id || 'mp_' + finalPlan + '_' + Date.now());
 
@@ -713,6 +722,7 @@ export function CheckoutScreen() {
                   couponDiscount: couponToConsume.discount,
                   affiliateName: couponToConsume.affiliateName || '',
                   commissionPercentage: commPct,
+                  commissionBaseAmount: commBase,
                   commissionValue: commVal,
                   viaReferralLink: isViaReferralLink
                 }
@@ -733,9 +743,10 @@ export function CheckoutScreen() {
         await useCoupon(couponToConsume.id || couponToConsume.code, uid, uemail, {
           planName: summaryLabel,
           planKey: finalPlan,
+          selectedServiceIds: currentIds,
           price: paidAmount,
           originalPrice: offerBaseVal,
-          discountApplied: Number(Math.max(0, offerBaseVal - paidAmount).toFixed(2)),
+          discountApplied: discountAppliedAmount,
           isPremium: isPrem,
           userName: patientName,
           userPhone: patientPhone,

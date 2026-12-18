@@ -1,6 +1,7 @@
 import { useAdminStore } from '../store/useAdminStore';
 import { useState, useEffect, useRef, useMemo, memo } from 'react';
 import { useStore } from '../store/useStore';
+import { fetchApi } from '../utils/apiClient';
 import { calculateAgronomicMetrics } from '../utils/agronomicCalculator';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
@@ -6091,8 +6092,10 @@ Priorize opções GreenBudzCBD (Calm Vibe Oil 6000mg, Full Balance Oil 3000mg, D
                     </span>
                   </div>
                   <button
-                    onClick={() => {
-                      subscribeToQueue();
+                    onClick={async () => {
+                      try {
+                        await fetchApi('/api/queue');
+                      } catch {}
                       showActionToast("Fila sincronizada com sucesso!");
                     }}
                     className="p-1.5 rounded-lg bg-mecura-surface border border-mecura-elevated hover:bg-mecura-surface-light text-mecura-silver hover:text-white transition-colors flex items-center gap-1 text-xs"

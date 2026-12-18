@@ -33,7 +33,7 @@ import { FLOWERMED_PRODUCTS } from '../data/flowermedCatalog';
 import { FLOWER_EXTRACTIONS_PRODUCTS } from '../data/flowerExtractionsCatalog';
 import { mergeProductCatalogs, getBrandTabsFromCategories } from '../utils/productCatalog';
 import { db } from '../firebase';
-import { collection, doc, getDoc, getDocs, onSnapshot, setDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, onSnapshot, setDoc, query, limit } from 'firebase/firestore';
 
 interface AdminOrderBuilderViewProps {
   patients: any[];
@@ -123,7 +123,7 @@ export const AdminOrderBuilderView: React.FC<AdminOrderBuilderViewProps> = ({
 
   useEffect(() => {
     try {
-      const unsub = onSnapshot(collection(db, 'active_consultations'), (snap) => {
+      const unsub = onSnapshot(query(collection(db, 'active_consultations'), limit(100)), (snap) => {
         const map: Record<string, any> = {};
         snap.forEach(d => {
           map[d.id] = { id: d.id, ...d.data() };

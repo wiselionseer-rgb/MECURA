@@ -39,20 +39,19 @@ import { useStore } from '../store/useStore';
 import { Button } from '../components/ui/Button';
 import { db, auth } from '../firebase';
 import { sendPasswordResetEmail } from 'firebase/auth';
-import { collection, query, orderBy, onSnapshot, updateDoc, doc, getDocs, deleteDoc, addDoc, setDoc } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, updateDoc, doc, getDocs, deleteDoc, addDoc, setDoc, limit } from 'firebase/firestore';
 import { INSTITUTIONAL_INFO, LEGAL_OPINION_DATA, PRIVACY_POLICY_LGPD_DATA, TERMS_OF_USE_DATA } from '../data/legalAndPrivacy';
 import { triggerAdminBackgroundPush } from '../utils/notifications';
 import { AdminOrderBuilderView } from '../components/AdminOrderBuilderView';
 import { AdminCouponsAnalyticsView } from '../components/AdminCouponsAnalyticsView';
-import { SouCannabisAssociateManager } from '../components/SouCannabisAssociateManager';
 import { calculateAffiliateCommission } from '../utils/commissionCalculator';
 
 export const AdminDashboardScreen = () => {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'overview' | 'patients' | 'doctors' | 'chat_patient' | 'chat_doctor' | 'catalog' | 'agronomic' | 'coupons' | 'soucannabis' | 'notifications' | 'agenda' | 'password_requests' | 'legal'>(() => {
+  const [activeTab, setActiveTab] = useState<'overview' | 'patients' | 'doctors' | 'chat_patient' | 'chat_doctor' | 'catalog' | 'agronomic' | 'coupons' | 'notifications' | 'agenda' | 'password_requests' | 'legal'>(() => {
     if (typeof window !== 'undefined') {
       const tab = new URLSearchParams(window.location.search).get('tab');
-      const allowed = ['overview', 'patients', 'doctors', 'chat_patient', 'chat_doctor', 'catalog', 'agronomic', 'coupons', 'soucannabis', 'notifications', 'agenda', 'password_requests', 'legal'];
+      const allowed = ['overview', 'patients', 'doctors', 'chat_patient', 'chat_doctor', 'catalog', 'agronomic', 'coupons', 'notifications', 'agenda', 'password_requests', 'legal'];
       if (tab && allowed.includes(tab)) return tab as any;
     }
     return 'overview';
@@ -314,7 +313,7 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
   const handleRefreshCoupons = async () => {
     setIsRefreshingCoupons(true);
     try {
-      const snap = await getDocs(collection(db, 'coupons'));
+      const snap = await getDocs(query(collection(db, 'coupons'), limit(150)));
       const list: any[] = [];
       snap.forEach(docSnap => {
         const d = docSnap.data();
@@ -335,6 +334,8 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
           commissionPercentage: d.commissionPercentage !== undefined ? Number(d.commissionPercentage) : undefined,
           linkClicks: d.linkClicks !== undefined ? Number(d.linkClicks) : 0,
           targetPlan: d.targetPlan || 'all',
+          portalUsername: d.portalUsername || undefined,
+          portalPassword: d.portalPassword || undefined,
         });
       });
       useAdminStore.setState({ coupons: list });
@@ -585,13 +586,18 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
       email: string;
       phone: string;
       planName: string;
+      planKey?: string;
+      selectedServiceIds?: string[];
       price: number;
+      originalPrice?: number;
       usedAt: string;
       viaLink: boolean;
       commissionPercentage: number;
       commissionValue: number;
       commissionBaseAmount?: number;
       isCappedToVipBase?: boolean;
+      hasExcludedServices?: boolean;
+      exclusionNote?: string;
       commissionPaid: boolean;
       logIndex?: number;
     }>();
@@ -632,8 +638,24 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
         const pName = log.userName || matchedPatient?.name || matchedPayment?.patientName || matchedPayment?.payerName || 'Paciente';
         const pEmail = log.userEmail || matchedPatient?.email || matchedPayment?.patientEmail || matchedPayment?.payerEmail || 'Sem e-mail';
         const pPhone = log.userPhone || matchedPatient?.phone || matchedPayment?.patientPhone || 'N/A';
-        const price = log.price !== undefined ? Number(log.price) : (matchedPayment?.value ? Number(matchedPayment.value) : (isPrem ? 249.90 : 49.90));
-        const planName = log.planName || (isPrem ? 'Premium (VIP)' : 'Essencial');
+        const couponDiscPct = coupon.discountType === 'fixed' ? 0 : Number(coupon.discount || 0);
+        const fallbackGross = isPrem ? 249.90 : 49.90;
+        const fallbackNet = coupon.discountType === 'fixed'
+          ? Math.max(0, fallbackGross - Number(coupon.discount || 0))
+          : Number((fallbackGross * (1 - couponDiscPct / 100)).toFixed(2));
+        const price = log.price !== undefined
+          ? Number(log.price)
+          : (matchedPayment?.grossValue !== undefined
+              ? Number(matchedPayment.grossValue)
+              : (matchedPayment?.value !== undefined ? Number(matchedPayment.value) : fallbackNet));
+        const originalPrice = log.originalPrice !== undefined
+          ? Number(log.originalPrice)
+          : (matchedPayment?.originalValue !== undefined ? Number(matchedPayment.originalValue) : undefined);
+        const selectedServiceIds: string[] | undefined =
+          (Array.isArray(log.selectedServiceIds) && log.selectedServiceIds.length > 0 ? log.selectedServiceIds : undefined) ||
+          (Array.isArray(matchedPayment?.selectedServiceIds) && matchedPayment.selectedServiceIds.length > 0 ? matchedPayment.selectedServiceIds : undefined) ||
+          (Array.isArray(matchedPatient?.selectedServiceIds) && matchedPatient.selectedServiceIds.length > 0 ? matchedPatient.selectedServiceIds : undefined);
+        const planName = log.planName || matchedPayment?.type || (isPrem ? 'Premium (VIP)' : 'Essencial');
         const planKey = log.planKey || matchedPayment?.plan || matchedPatient?.plan || '';
         const usedAt = log.usedAt || matchedPayment?.date || matchedPatient?.createdAt || coupon.lastUsedAt || '';
         const viaLink = Boolean(log.viaLink ?? matchedPayment?.viaReferralLink ?? matchedPatient?.viaReferralLink);
@@ -642,17 +664,14 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
         const calc = calculateAffiliateCommission({
           paidPrice: price,
           commissionPercentage: effectiveCommPct,
+          selectedServiceIds,
           planKey,
-          planName
+          planName,
+          originalPrice,
+          discountApplied: log.discountApplied !== undefined ? Number(log.discountApplied) : undefined,
+          discountPercent: couponDiscPct
         });
-        const hasStoredComm =
-          log.commissionValue !== undefined &&
-          Number(log.commissionValue) > 0 &&
-          commPct === Number(log.commissionPercentage) &&
-          effectiveCommPct === commPct;
-        const commVal = calc.isCappedToVipBase
-          ? calc.commissionValue
-          : (hasStoredComm ? Number(log.commissionValue) : calc.commissionValue);
+        const commVal = calc.commissionValue;
         const commissionPaid = Boolean(log.commissionPaid);
 
         const key = (log.paymentId ? `pay_${log.paymentId}` : null) || matchedPatient?.id || (pEmail !== 'Sem e-mail' ? pEmail : (log.userId || `log_${idx}`));
@@ -662,13 +681,18 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
           email: pEmail,
           phone: pPhone,
           planName,
+          planKey,
+          selectedServiceIds,
           price,
+          originalPrice,
           usedAt,
           viaLink,
           commissionPercentage: effectiveCommPct,
           commissionValue: commVal,
           commissionBaseAmount: calc.baseAmount,
           isCappedToVipBase: calc.isCappedToVipBase,
+          hasExcludedServices: calc.hasExcludedServices,
+          exclusionNote: calc.exclusionNote,
           commissionPaid,
           logIndex: idx
         });
@@ -711,7 +735,18 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
           const pName = matchedPatient?.name || matchedPayment?.patientName || matchedPayment?.payerName || (cleanIdent.includes('@') ? cleanIdent.split('@')[0] : 'Paciente');
           const pEmail = matchedPatient?.email || matchedPayment?.patientEmail || matchedPayment?.payerEmail || (cleanIdent.includes('@') ? ident : 'Sem e-mail');
           const pPhone = matchedPatient?.phone || matchedPayment?.patientPhone || 'N/A';
-          const price = matchedPayment?.value !== undefined ? Number(matchedPayment.value) : (isPrem ? 249.90 : 49.90);
+          const couponDiscPct = coupon.discountType === 'fixed' ? 0 : Number(coupon.discount || 0);
+          const fallbackGross = isPrem ? 249.90 : 49.90;
+          const fallbackNet = coupon.discountType === 'fixed'
+            ? Math.max(0, fallbackGross - Number(coupon.discount || 0))
+            : Number((fallbackGross * (1 - couponDiscPct / 100)).toFixed(2));
+          const price = matchedPayment?.grossValue !== undefined
+            ? Number(matchedPayment.grossValue)
+            : (matchedPayment?.value !== undefined ? Number(matchedPayment.value) : fallbackNet);
+          const originalPrice = matchedPayment?.originalValue !== undefined ? Number(matchedPayment.originalValue) : undefined;
+          const selectedServiceIds: string[] | undefined =
+            (Array.isArray(matchedPayment?.selectedServiceIds) && matchedPayment.selectedServiceIds.length > 0 ? matchedPayment.selectedServiceIds : undefined) ||
+            (Array.isArray(matchedPatient?.selectedServiceIds) && matchedPatient.selectedServiceIds.length > 0 ? matchedPatient.selectedServiceIds : undefined);
           const planName = matchedPayment?.type || (isPrem ? 'Premium (VIP)' : 'Essencial');
           const planKey = matchedPayment?.plan || matchedPatient?.plan || '';
           const usedAt = matchedPayment?.date || matchedPatient?.createdAt || coupon.lastUsedAt || '';
@@ -719,8 +754,11 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
           const calc = calculateAffiliateCommission({
             paidPrice: price,
             commissionPercentage: defaultCommPct,
+            selectedServiceIds,
             planKey,
-            planName
+            planName,
+            originalPrice,
+            discountPercent: couponDiscPct
           });
 
           const key = matchedPatient ? matchedPatient.id : (cleanIdent.includes('@') ? cleanIdent : ident);
@@ -730,13 +768,18 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
             email: pEmail,
             phone: pPhone,
             planName,
+            planKey,
+            selectedServiceIds,
             price,
+            originalPrice,
             usedAt,
             viaLink,
             commissionPercentage: defaultCommPct,
             commissionValue: calc.commissionValue,
             commissionBaseAmount: calc.baseAmount,
             isCappedToVipBase: calc.isCappedToVipBase,
+            hasExcludedServices: calc.hasExcludedServices,
+            exclusionNote: calc.exclusionNote,
             commissionPaid: false
           });
         }
@@ -754,13 +797,20 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
           (pay.patientId && u.patientId === pay.patientId)
         );
         if (!alreadyExists) {
-          const price = Number(pay.value || 49.90);
+          const couponDiscPct = coupon.discountType === 'fixed' ? 0 : Number(coupon.discount || 0);
+          const price = Number(pay.grossValue ?? pay.value ?? 49.90);
+          const originalPrice = pay.originalValue !== undefined ? Number(pay.originalValue) : undefined;
+          const selectedServiceIds: string[] | undefined =
+            Array.isArray(pay.selectedServiceIds) && pay.selectedServiceIds.length > 0 ? pay.selectedServiceIds : undefined;
           const planName = pay.type || (pay.isPremium ? 'Premium (VIP)' : 'Essencial');
           const calc = calculateAffiliateCommission({
             paidPrice: price,
             commissionPercentage: defaultCommPct,
+            selectedServiceIds,
             planKey: pay.plan || '',
-            planName
+            planName,
+            originalPrice,
+            discountPercent: couponDiscPct
           });
           map.set(payKey, {
             patientId: pay.patientId || payKey,
@@ -768,13 +818,18 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
             email: pay.patientEmail || pay.payerEmail || 'Sem e-mail',
             phone: pay.patientPhone || 'N/A',
             planName,
+            planKey: pay.plan || '',
+            selectedServiceIds,
             price,
+            originalPrice,
             usedAt: pay.date || '',
             viaLink: Boolean(pay.viaReferralLink),
             commissionPercentage: defaultCommPct,
             commissionValue: calc.commissionValue,
             commissionBaseAmount: calc.baseAmount,
             isCappedToVipBase: calc.isCappedToVipBase,
+            hasExcludedServices: calc.hasExcludedServices,
+            exclusionNote: calc.exclusionNote,
             commissionPaid: false
           });
         }
@@ -794,8 +849,8 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
   };
 
   useEffect(() => {
-    // Fetch users (patients)
-    const qUsers = query(collection(db, 'users'));
+    // Fetch users (patients) — bounded to prevent unbounded collection egress
+    const qUsers = query(collection(db, 'users'), limit(250));
     const unsubscribeUsers = onSnapshot(qUsers, (snapshot) => {
       const usersData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
       usersData.sort((a: any, b: any) => {
@@ -806,18 +861,12 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
       setPatients(usersData);
     });
 
-    // Subscribe to global queue store, appointments and exchange rate
+    // Subscribe to global queue store (singleton bounded listener), appointments and exchange rate
     const unsubscribeQueueStore = subscribeToQueue();
     const unsubscribeAppointmentsStore = subscribeToAppointments();
     const unsubscribeExchangeRateStore = subscribeToExchangeRate();
 
-    // Fetch queue count
-    const qQueue = query(collection(db, 'queue'));
-    const unsubscribeQueue = onSnapshot(qQueue, (snapshot) => {
-      setQueueCount(snapshot.size);
-    });
-
-    const qPayments = query(collection(db, 'payments'));
+    const qPayments = query(collection(db, 'payments'), limit(250));
     const unsubscribePayments = onSnapshot(qPayments, (snapshot) => {
       setPayments(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
     });
@@ -827,14 +876,18 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
       if (unsubscribeQueueStore) unsubscribeQueueStore();
       if (unsubscribeAppointmentsStore) unsubscribeAppointmentsStore();
       if (unsubscribeExchangeRateStore) unsubscribeExchangeRateStore();
-      unsubscribeQueue();
       unsubscribePayments();
     };
   }, [subscribeToQueue, subscribeToAppointments, subscribeToExchangeRate]);
 
+  // Keep queueCount in sync with the already-subscribed singleton queue store (zero extra Firestore reads)
+  useEffect(() => {
+    setQueueCount(queue.length);
+  }, [queue.length]);
+
   const prevSupportRequestsCountRef = useRef(0);
   useEffect(() => {
-    const q = query(collection(db, 'support_requests'), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, 'support_requests'), orderBy('createdAt', 'desc'), limit(100));
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const requests = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
       const activeRequests = requests.filter((r: any) => r.status === 'pending');
@@ -863,7 +916,9 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
     affiliateName: '',
     affiliatePixOrPhone: '',
     commissionPercentage: 10,
-    targetPlan: 'all' as 'all' | 'basic' | 'premium' | 'complete' | 'psychologist'
+    targetPlan: 'all' as 'all' | 'basic' | 'premium' | 'complete' | 'psychologist',
+    portalUsername: '',
+    portalPassword: ''
   });
   const [showSendNotification, setShowSendNotification] = useState(false);
   const [notificationForm, setNotificationForm] = useState({ title: '', message: '' });
@@ -1171,6 +1226,26 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
     }
   };
 
+  const handleGeneratePortalCredentials = () => {
+    const baseSource = (couponForm.code || couponForm.affiliateName || 'parceiro')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '')
+      .slice(0, 14) || 'parceiro';
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let suffix = '';
+    for (let i = 0; i < 6; i++) {
+      suffix += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    const generatedPassword = `MC-${suffix}`;
+    setCouponForm((prev) => ({
+      ...prev,
+      portalUsername: prev.portalUsername.trim() ? prev.portalUsername.trim().toLowerCase() : baseSource,
+      portalPassword: generatedPassword,
+    }));
+  };
+
   const handleOpenCreateCoupon = () => {
     setEditingCouponId(null);
     setCouponForm({
@@ -1180,7 +1255,9 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
       affiliateName: '',
       affiliatePixOrPhone: '',
       commissionPercentage: 10,
-      targetPlan: 'all'
+      targetPlan: 'all',
+      portalUsername: '',
+      portalPassword: ''
     });
     setShowAddCoupon(true);
   };
@@ -1194,7 +1271,9 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
       affiliateName: coupon.affiliateName || '',
       affiliatePixOrPhone: coupon.affiliatePixOrPhone || '',
       commissionPercentage: coupon.commissionPercentage !== undefined ? Number(coupon.commissionPercentage) : 10,
-      targetPlan: coupon.targetPlan || 'all'
+      targetPlan: coupon.targetPlan || 'all',
+      portalUsername: coupon.portalUsername || '',
+      portalPassword: coupon.portalPassword || ''
     });
     setShowAddCoupon(true);
   };
@@ -1205,6 +1284,17 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
       return;
     }
     const cleanCode = couponForm.code.trim().toUpperCase().replace(/\s+/g, '');
+    const cleanPortalUsername = couponForm.portalUsername
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, '');
+    const cleanPortalPassword = couponForm.portalPassword.trim();
+
+    if ((cleanPortalUsername && !cleanPortalPassword) || (!cleanPortalUsername && cleanPortalPassword)) {
+      showToast("Preencha tanto o usuário quanto a senha do portal do parceiro (ou deixe ambos vazios).");
+      return;
+    }
+
     try {
       if (editingCouponId) {
         await updateCoupon(editingCouponId, {
@@ -1214,9 +1304,11 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
           affiliateName: couponForm.affiliateName.trim(),
           affiliatePixOrPhone: couponForm.affiliatePixOrPhone.trim(),
           commissionPercentage: Math.min(100, Math.max(0, Number(couponForm.commissionPercentage) || 0)),
-          targetPlan: couponForm.targetPlan || 'all'
+          targetPlan: couponForm.targetPlan || 'all',
+          portalUsername: cleanPortalUsername,
+          portalPassword: cleanPortalPassword,
         });
-        showToast(`Cupom ${cleanCode} e dados de comissão/link atualizados com sucesso!`);
+        showToast(`Cupom ${cleanCode} e acesso do parceiro atualizados com sucesso!`);
       } else {
         await addCoupon({ 
           id: 'coupon_' + Date.now(), 
@@ -1232,7 +1324,8 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
           affiliateName: couponForm.affiliateName.trim(),
           affiliatePixOrPhone: couponForm.affiliatePixOrPhone.trim(),
           commissionPercentage: Math.min(100, Math.max(0, Number(couponForm.commissionPercentage) || 0)),
-          targetPlan: couponForm.targetPlan || 'all'
+          targetPlan: couponForm.targetPlan || 'all',
+          ...(cleanPortalUsername ? { portalUsername: cleanPortalUsername, portalPassword: cleanPortalPassword } : {}),
         });
         showToast(`Cupom ${cleanCode} e link rastreável criados com sucesso!`);
       }
@@ -1245,7 +1338,9 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
         affiliateName: '',
         affiliatePixOrPhone: '',
         commissionPercentage: 10,
-        targetPlan: 'all'
+        targetPlan: 'all',
+        portalUsername: '',
+        portalPassword: ''
       });
     } catch (e: any) {
       console.error("Erro ao salvar cupom:", e);
@@ -1512,7 +1607,6 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
           { id: 'catalog', label: 'Assistente IA', icon: Pill },
           { id: 'agronomic', label: 'Laudo Agronômico', icon: FileText },
           { id: 'coupons', label: 'Cupons', icon: Ticket },
-          { id: 'soucannabis', label: 'Sou Cannabis', icon: Leaf },
           { id: 'notifications', label: 'Notificações', icon: Bell },
           { id: 'password_requests', label: 'Trocas de Senha', icon: Key },
           { id: 'legal', label: 'Jurídico & LGPD', icon: Scale }
@@ -2826,14 +2920,6 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
           />
         )}
 
-        {activeTab === 'soucannabis' && (
-          <SouCannabisAssociateManager
-            variant="admin"
-            patients={patients}
-            showToast={showToast}
-          />
-        )}
-
         {activeTab === 'notifications' && (
           <div className="max-w-4xl mx-auto space-y-6">
             <div className="flex justify-between items-center">
@@ -3715,6 +3801,86 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
               </div>
             </div>
 
+            {/* Acesso ao Portal do Parceiro (Login e Senha) */}
+            <div className="bg-[#0E0E17] border border-[#2B2B3F] rounded-2xl p-4 mb-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <Key className="w-3.5 h-3.5 text-mecura-neon" />
+                    Acesso do Parceiro (Portal de Cliques, Vendas & Comissões)
+                  </span>
+                  <span className="text-[11px] text-[#8A8A9E] block mt-0.5">
+                    Gere usuário e senha para o dono deste cupom consultar os resultados em{' '}
+                    <code className="text-mecura-neon/90">/parceiro</code>
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleGeneratePortalCredentials}
+                  className="px-3 py-1.5 rounded-lg bg-mecura-neon/15 hover:bg-mecura-neon/25 border border-mecura-neon/40 text-mecura-neon text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Gerar Usuário e Senha
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] text-[#8A8A9E] mb-1 block">Usuário (Login)</label>
+                  <input
+                    type="text"
+                    placeholder="Ex: baratao"
+                    value={couponForm.portalUsername}
+                    onChange={(e) =>
+                      setCouponForm({
+                        ...couponForm,
+                        portalUsername: e.target.value.toLowerCase().replace(/\s+/g, '')
+                      })
+                    }
+                    className="w-full bg-[#0A0A0F] border border-[#262636] rounded-xl px-3.5 py-2 text-sm text-white font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] text-[#8A8A9E] mb-1 block">Senha de Acesso</label>
+                  <input
+                    type="text"
+                    placeholder="Ex: MC-8492KX"
+                    value={couponForm.portalPassword}
+                    onChange={(e) =>
+                      setCouponForm({
+                        ...couponForm,
+                        portalPassword: e.target.value
+                      })
+                    }
+                    className="w-full bg-[#0A0A0F] border border-[#262636] rounded-xl px-3.5 py-2 text-sm text-white font-mono"
+                  />
+                </div>
+              </div>
+
+              {couponForm.portalUsername.trim() && couponForm.portalPassword.trim() && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-[#8A8A9E]">
+                  <span>
+                    Portal:{' '}
+                    <code className="text-white/90">
+                      {(shareDomain || 'https://mecura.sementesagrada.com').replace(/\/+$/, '')}/parceiro
+                    </code>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const portalUrl = `${(shareDomain || 'https://mecura.sementesagrada.com').replace(/\/+$/, '')}/parceiro`;
+                      const refUrl = `${(shareDomain || 'https://mecura.sementesagrada.com').replace(/\/+$/, '')}/${sharePathPrefix}/${(couponForm.code || '').trim().toUpperCase()}`;
+                      const text = `Olá${couponForm.affiliateName ? ` ${couponForm.affiliateName.trim()}` : ''}! Seu acesso ao Portal de Parceiro Mecura está pronto:\n\n🔗 Painel de Cliques, Vendas e Comissões:\n${portalUrl}\n👤 Usuário: ${couponForm.portalUsername.trim()}\n🔑 Senha: ${couponForm.portalPassword.trim()}${couponForm.code.trim() ? `\n\n🎟️ Seu Cupom: ${couponForm.code.trim().toUpperCase()} (${couponForm.discount}% OFF)\n🌐 Seu Link Rastreável:\n${refUrl}` : ''}`;
+                      navigator.clipboard.writeText(text);
+                      showToast('Credenciais e link do portal copiados para enviar ao parceiro!');
+                    }}
+                    className="text-mecura-neon hover:underline font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Copy className="w-3 h-3" /> Copiar acesso p/ WhatsApp
+                  </button>
+                </div>
+              )}
+            </div>
+
             {couponForm.code.trim() && (
               <div className="bg-[#0A0A0F] border border-mecura-neon/30 rounded-xl p-3 mb-4 text-xs">
                 <span className="text-[11px] text-[#8A8A9E] block mb-1">🔗 Link Limpo e Rastreável que será gerado:</span>
@@ -3727,7 +3893,7 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
             <div className="bg-[#0A0A0F]/60 border border-[#262636] rounded-xl p-3 mb-5 text-xs text-[#8A8A9E] flex items-start gap-2">
               <span className="text-mecura-neon font-bold text-sm">🔒</span>
               <p>
-                <strong className="text-white">Rastreabilidade Total:</strong> Quando o paciente entra pelo link acima, o sistema registra o clique, aplica o cupom <strong>{couponForm.code || '...'}</strong> automaticamente no checkout e calcula a comissão de <strong>{couponForm.commissionPercentage || 0}%</strong> para o responsável assim que o pagamento é confirmado.
+                <strong className="text-white">Rastreabilidade & Regra de Comissão:</strong> O cupom <strong>{couponForm.code || '...'}</strong> aplica o desconto automaticamente no checkout e calcula <strong>{couponForm.commissionPercentage || 0}%</strong> sobre o <strong>valor líquido (já com desconto)</strong> exclusivamente nos serviços de <strong>Médico</strong> e <strong>Eng. Agrônomo</strong> (serviços de Psicólogo não geram comissão).
               </p>
             </div>
 

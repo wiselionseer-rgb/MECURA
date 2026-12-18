@@ -1,6 +1,7 @@
 import { CBDCategory, CBDProduct, cbdGuideData, PANGAIA_PRODUCTS, SOUCANNABIS_PRODUCTS, SANTA_GAIA_PRODUCTS, ACAFLOR_PRODUCTS } from '../data/cbdGuide';
 import { db } from '../firebase';
 import { doc, onSnapshot, setDoc, getDoc } from 'firebase/firestore';
+import { acquireSingletonListener, isStaffRoute, trackClientReads } from './firestoreGuard';
 
 /**
  * Cleanly merges base code catalog, local admin store, and cloud Firestore catalog
@@ -1027,62 +1028,99 @@ export async function syncCatalogToFirestore(categories: CBDCategory[]): Promise
  * Subscribes to product catalog changes in Firestore
  */
 export function subscribeToFirestoreCatalog(onUpdate: (categories: CBDCategory[]) => void): () => void {
+  const applyCatalogSnapshot = (data: any) => {
+    if (!data) return;
+    if (Array.isArray(data.deletedProductNames)) {
+      try {
+        const currentDeleted = getDeletedProductNames();
+        data.deletedProductNames.forEach((name: string) => {
+          if (typeof name === 'string' && name.trim()) {
+            const clean = name.trim().toLowerCase();
+            if (!sessionRestoredProductNames.has(clean)) {
+              currentDeleted.add(clean);
+            }
+          }
+        });
+        localStorage.setItem('mecura_deleted_products', JSON.stringify(Array.from(currentDeleted)));
+      } catch (e) {
+        console.warn("Error updating local deleted products from firestore:", e);
+      }
+    }
+    if (Array.isArray(data.deletedCategoryIds)) {
+      try {
+        const filteredCats = data.deletedCategoryIds.filter(
+          (id: string) => typeof id === 'string' && !sessionRestoredCategoryIds.has(id.trim())
+        );
+        localStorage.setItem('mecura_deleted_categories', JSON.stringify(filteredCats));
+      } catch (e) {
+        console.warn("Error updating local deleted categories from firestore:", e);
+      }
+    }
+    if (Array.isArray(data.customProducts)) {
+      cachedCloudCustomProducts = data.customProducts;
+      try {
+        const localRaw = localStorage.getItem('mecura_custom_catalog_v2');
+        const localArr = localRaw ? JSON.parse(localRaw) : [];
+        const unionMap = new Map<string, any>();
+        if (Array.isArray(localArr)) {
+          localArr.forEach((p: any) => {
+            if (p?.name) unionMap.set(p.name.trim().toLowerCase(), p);
+          });
+        }
+        data.customProducts.forEach((p: any) => {
+          if (p?.name) unionMap.set(p.name.trim().toLowerCase(), p);
+        });
+        localStorage.setItem('mecura_custom_catalog_v2', JSON.stringify(Array.from(unionMap.values())));
+      } catch {}
+    }
+    if (Array.isArray(data.categories) && data.categories.length > 0) {
+      cachedCloudCategories = data.categories;
+      onUpdate(data.categories);
+    }
+  };
+
   try {
     const docRef = doc(db, 'settings', 'productCatalog');
-    return onSnapshot(docRef, (snap) => {
-      if (snap.exists()) {
-        const data = snap.data();
-        if (data && Array.isArray(data.deletedProductNames)) {
-          try {
-            const currentDeleted = getDeletedProductNames();
-            data.deletedProductNames.forEach((name: string) => {
-              if (typeof name === 'string' && name.trim()) {
-                const clean = name.trim().toLowerCase();
-                if (!sessionRestoredProductNames.has(clean)) {
-                  currentDeleted.add(clean);
-                }
-              }
-            });
-            localStorage.setItem('mecura_deleted_products', JSON.stringify(Array.from(currentDeleted)));
-          } catch (e) {
-            console.warn("Error updating local deleted products from firestore:", e);
-          }
-        }
-        if (data && Array.isArray(data.deletedCategoryIds)) {
-          try {
-            const filteredCats = data.deletedCategoryIds.filter(
-              (id: string) => typeof id === 'string' && !sessionRestoredCategoryIds.has(id.trim())
-            );
-            localStorage.setItem('mecura_deleted_categories', JSON.stringify(filteredCats));
-          } catch (e) {
-            console.warn("Error updating local deleted categories from firestore:", e);
-          }
-        }
-        if (data && Array.isArray(data.customProducts)) {
-          cachedCloudCustomProducts = data.customProducts;
-          try {
-            const localRaw = localStorage.getItem('mecura_custom_catalog_v2');
-            const localArr = localRaw ? JSON.parse(localRaw) : [];
-            const unionMap = new Map<string, any>();
-            if (Array.isArray(localArr)) {
-              localArr.forEach((p: any) => {
-                if (p?.name) unionMap.set(p.name.trim().toLowerCase(), p);
-              });
-            }
-            data.customProducts.forEach((p: any) => {
-              if (p?.name) unionMap.set(p.name.trim().toLowerCase(), p);
-            });
-            localStorage.setItem('mecura_custom_catalog_v2', JSON.stringify(Array.from(unionMap.values())));
-          } catch {}
-        }
-        if (data && Array.isArray(data.categories) && data.categories.length > 0) {
-          cachedCloudCategories = data.categories;
-          onUpdate(data.categories);
+
+    // On patient routes, use a 30-min cached single getDoc instead of an open stream for the ~200KB catalog doc
+    if (!isStaffRoute()) {
+      if (typeof window !== 'undefined') {
+        const lastSync = Number(localStorage.getItem('mecura_catalog_sync_ts') || '0');
+        if (Date.now() - lastSync < 30 * 60 * 1000) {
+          return () => {};
         }
       }
-    }, (err) => {
-      console.warn("Error listening to Firestore product catalog:", err);
-    });
+      getDoc(docRef)
+        .then((snap) => {
+          trackClientReads('productCatalog_once', 1, 200_000);
+          if (typeof window !== 'undefined') {
+            localStorage.setItem('mecura_catalog_sync_ts', String(Date.now()));
+          }
+          if (snap.exists()) {
+            applyCatalogSnapshot(snap.data());
+          }
+        })
+        .catch((err) => {
+          console.warn("Error fetching Firestore product catalog:", err);
+        });
+      return () => {};
+    }
+
+    // On staff routes (/doctor, /admin), maintain a single ref-counted realtime listener
+    return acquireSingletonListener('product_catalog_staff', () =>
+      onSnapshot(
+        docRef,
+        (snap) => {
+          trackClientReads('productCatalog_staff', 1, 200_000);
+          if (snap.exists()) {
+            applyCatalogSnapshot(snap.data());
+          }
+        },
+        (err) => {
+          console.warn("Error listening to Firestore product catalog:", err);
+        }
+      )
+    );
   } catch (err) {
     console.warn("Failed to subscribe to Firestore product catalog:", err);
     return () => {};
