@@ -1,6 +1,6 @@
 import html2pdf from "html2pdf.js";
 import Markdown from 'react-markdown';
-import { withSafeComputedStyle } from '../utils/pdfGenerator';
+import { withSafeComputedStyle, prepareSafeHtml2CanvasCapture } from '../utils/pdfGenerator';
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -1132,23 +1132,27 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
   const handleDownloadPDF = async () => {
       if (!agronomicResult) return;
       try {
-          
           const element = document.getElementById('agronomic-report-container');
           if (!element) {
               alert("Conteúdo do laudo não encontrado na tela.");
               return;
           }
+          const { onclone, cleanup } = prepareSafeHtml2CanvasCapture(element);
           const opt = {
               margin: 15,
               filename: 'Parecer_Tecnico_Agronomico.pdf',
-              image: { type: 'jpeg' as 'jpeg', quality: 0.98 },
-              html2canvas: { scale: 2 },
+              image: { type: 'jpeg' as 'jpeg', quality: 0.95 },
+              html2canvas: { scale: 2, useCORS: true, backgroundColor: '#FFFFFF', onclone },
               jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' as const },
               pagebreak: { mode: ['css', 'legacy'] }
           };
-          await withSafeComputedStyle(async () => {
-              await html2pdf().set(opt).from(element).save();
-          });
+          try {
+              await withSafeComputedStyle(async () => {
+                  await html2pdf().set(opt).from(element).save();
+              });
+          } finally {
+              cleanup();
+          }
       } catch (e) {
           console.error("Erro ao gerar PDF:", e);
           alert("Erro ao gerar o arquivo PDF.");

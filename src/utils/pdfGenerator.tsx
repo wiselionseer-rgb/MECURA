@@ -232,9 +232,9 @@ function oklchToRgb(l: number, c: number, h: number): string {
   const m3 = m_ * m_ * m_;
   const s3 = s_ * s_ * s_;
 
-  let rLin = +4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3;
-  let gLin = -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3;
-  let bLin = -0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3;
+  const rLin = +4.0767416621 * l3 - 3.3077115913 * m3 + 0.2309699292 * s3;
+  const gLin = -1.2684380046 * l3 + 2.6097574011 * m3 - 0.3413193965 * s3;
+  const bLin = -0.0041960863 * l3 - 0.7034186147 * m3 + 1.7076147010 * s3;
 
   const gamma = (x: number) => (x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055);
 
@@ -247,13 +247,13 @@ function oklchToRgb(l: number, c: number, h: number): string {
 
 export const parseOklchString = (str: string): string | null => {
   if (!str) return null;
-  const match = str.match(/oklch\(\s*([\d.%]+)\s+([\d.%]+)\s+([\d.]+)(?:\s*\/\s*([\d.%]+))?\s*\)/i);
+  const match = str.match(/^oklch\(\s*([\d.%]+)\s+([\d.%]+)\s+([\d.]+|none)(?:\s*\/\s*([\d.%]+))?\s*\)$/i);
   if (!match) return null;
   const [, lStr, cStr, hStr, aStr] = match;
-  let l = lStr.endsWith('%') ? parseFloat(lStr) / 100 : parseFloat(lStr);
-  let c = cStr.endsWith('%') ? parseFloat(cStr) / 100 : parseFloat(cStr);
-  let h = parseFloat(hStr) || 0;
-  let alpha = aStr ? (aStr.endsWith('%') ? parseFloat(aStr) / 100 : parseFloat(aStr)) : 1;
+  const l = lStr.endsWith('%') ? parseFloat(lStr) / 100 : parseFloat(lStr);
+  const c = cStr.endsWith('%') ? parseFloat(cStr) / 100 : parseFloat(cStr);
+  const h = hStr.toLowerCase() === 'none' ? 0 : (parseFloat(hStr) || 0);
+  const alpha = aStr ? (aStr.endsWith('%') ? parseFloat(aStr) / 100 : parseFloat(aStr)) : 1;
 
   if (isNaN(l) || isNaN(c) || isNaN(h)) return null;
 
@@ -261,21 +261,25 @@ export const parseOklchString = (str: string): string | null => {
   if (alpha < 1) {
     const rgbMatch = rgbStr.match(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/);
     if (rgbMatch) {
-      return `rgba(${rgbMatch[1]}, ${rgbMatch[2]}, ${rgbMatch[3]}, ${alpha})`;
+      return `rgba(${rgbMatch[1]}, ${rgbMatch[2]}, ${rgbMatch[3]}, ${Number(alpha.toFixed(3))})`;
     }
   }
   return rgbStr;
 };
 
+const MODERN_COLOR_FN_RE = /(?:color-mix|oklch|oklab|color|lab|lch)\(/gi;
+
 export const convertSingleColorToRgb = (colorStr: string): string => {
   if (!colorStr) return colorStr;
   const trimmed = colorStr.trim();
+  if (!trimmed || trimmed.includes('var(')) return trimmed;
+
   if (colorConversionCache.has(trimmed)) {
     return colorConversionCache.get(trimmed)!;
   }
 
-  // Direct mathematical parse for OKLCH strings
-  if (trimmed.includes('oklch')) {
+  // Fast mathematical parse for pure OKLCH strings
+  if (/^oklch\(/i.test(trimmed)) {
     const parsed = parseOklchString(trimmed);
     if (parsed) {
       colorConversionCache.set(trimmed, parsed);
@@ -283,53 +287,126 @@ export const convertSingleColorToRgb = (colorStr: string): string => {
     }
   }
 
+  // Exact browser 1x1 pixel readback works for EVERY CSS Color 4 syntax:
+  // oklch, oklab, lab, lch, color(srgb ...), color(display-p3 ...), color-mix(...)
   const ctx = getColorCanvasContext();
   if (ctx) {
     try {
-      ctx.fillStyle = '#123456';
+      const sentinel = '#010203';
+      ctx.fillStyle = sentinel;
       ctx.fillStyle = trimmed;
-      const converted = ctx.fillStyle;
-      if (converted && converted !== '#123456' && !converted.includes('oklch') && !converted.includes('oklab') && !converted.includes('color(')) {
-        colorConversionCache.set(trimmed, converted);
-        return converted;
+      const accepted =
+        ctx.fillStyle !== sentinel ||
+        trimmed.toLowerCase() === sentinel ||
+        trimmed.replace(/\s+/g, '') === 'rgb(1,2,3)';
+
+      if (accepted) {
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillRect(0, 0, 1, 1);
+        const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+        const result =
+          a >= 255
+            ? `rgb(${r}, ${g}, ${b})`
+            : a <= 0
+              ? 'rgba(0, 0, 0, 0)'
+              : `rgba(${r}, ${g}, ${b}, ${Number((a / 255).toFixed(3))})`;
+        colorConversionCache.set(trimmed, result);
+        return result;
       }
     } catch {
-      // ignore
+      // ignore and fall through
     }
   }
 
-  let fallback = '#FAF5FF';
-  if (/^oklch\s*\(\s*(0|0?\.\d+)\b/i.test(trimmed)) {
-    const match = trimmed.match(/oklch\(\s*([\d.%]+)/i);
-    if (match) {
-      const l = match[1].endsWith('%') ? parseFloat(match[1]) / 100 : parseFloat(match[1]);
-      if (l < 0.4) fallback = '#3B0764'; // dark purple / black
-      else if (l > 0.8) fallback = '#FAF5FF'; // light background
-      else fallback = '#7E22CE';
+  // Safe neutral fallback if canvas readback is unavailable
+  let fallback = 'rgb(226, 232, 240)';
+  const lMatch = trimmed.match(/okl(?:ch|ab)\(\s*([\d.%]+)/i);
+  if (lMatch) {
+    const l = lMatch[1].endsWith('%') ? parseFloat(lMatch[1]) / 100 : parseFloat(lMatch[1]);
+    if (!isNaN(l)) {
+      if (l < 0.35) fallback = 'rgb(15, 23, 42)';
+      else if (l > 0.85) fallback = 'rgb(248, 250, 252)';
+      else fallback = 'rgb(100, 116, 139)';
     }
-  } else if (/slate-200|border/i.test(trimmed)) {
-    fallback = '#E2E8F0';
   }
   colorConversionCache.set(trimmed, fallback);
   return fallback;
 };
 
+// Balanced-parentheses replacer so nested color-mix(in oklab, oklch(...) 50%, transparent) is converted cleanly
+const replaceModernColorFunctions = (input: string): string => {
+  if (!input || typeof input !== 'string') return input;
+  if (
+    !input.includes('oklch') &&
+    !input.includes('oklab') &&
+    !input.includes('color(') &&
+    !input.includes('color-mix') &&
+    !input.includes('lab(') &&
+    !input.includes('lch(')
+  ) {
+    return input;
+  }
+
+  let out = '';
+  let cursor = 0;
+  MODERN_COLOR_FN_RE.lastIndex = 0;
+
+  while (cursor < input.length) {
+    MODERN_COLOR_FN_RE.lastIndex = cursor;
+    const match = MODERN_COLOR_FN_RE.exec(input);
+    if (!match) {
+      out += input.slice(cursor);
+      break;
+    }
+
+    const startIdx = match.index;
+    const openParenIdx = startIdx + match[0].length - 1;
+
+    // Avoid matching identifiers like "background-color(" or "border-color("
+    if (startIdx > 0 && /[a-zA-Z0-9_-]/.test(input[startIdx - 1])) {
+      out += input.slice(cursor, openParenIdx + 1);
+      cursor = openParenIdx + 1;
+      continue;
+    }
+
+    let depth = 0;
+    let endIdx = -1;
+    for (let i = openParenIdx; i < input.length; i++) {
+      const ch = input[i];
+      if (ch === '(') depth++;
+      else if (ch === ')') {
+        depth--;
+        if (depth === 0) {
+          endIdx = i;
+          break;
+        }
+      }
+    }
+
+    if (endIdx === -1) {
+      out += input.slice(cursor);
+      break;
+    }
+
+    out += input.slice(cursor, startIdx);
+    const fullExpr = input.slice(startIdx, endIdx + 1);
+
+    // Keep CSS variable expressions inside raw stylesheets so Chrome's CSS engine resolves var() first
+    if (fullExpr.includes('var(')) {
+      out += fullExpr;
+    } else {
+      out += convertSingleColorToRgb(fullExpr);
+    }
+
+    cursor = endIdx + 1;
+  }
+
+  return out;
+};
+
 export const sanitizeColorString = (val: string): string => {
   if (!val || typeof val !== 'string') return val;
-  if (!val.includes('oklch') && !val.includes('oklab') && !val.includes('color(') && !val.includes('color-mix')) {
-    return val;
-  }
-
-  // Exact function match
-  if (/^(oklch|oklab|color)\([^)]+\)$/i.test(val.trim())) {
-    return convertSingleColorToRgb(val.trim());
-  }
-
-  // Composite strings like box-shadow, linear-gradient, or border definitions
-  return val
-    .replace(/oklch\([^)]+\)/gi, (m) => convertSingleColorToRgb(m))
-    .replace(/oklab\([^)]+\)/gi, (m) => convertSingleColorToRgb(m))
-    .replace(/color\([^)]+\)/gi, (m) => convertSingleColorToRgb(m));
+  return replaceModernColorFunctions(val);
 };
 
 export const createComputedStyleProxy = (computed: CSSStyleDeclaration): CSSStyleDeclaration => {
@@ -379,94 +456,386 @@ export async function withSafeComputedStyle<T>(fn: () => Promise<T>): Promise<T>
   } finally {
     window.getComputedStyle = origGetComputedStyle;
   }
+}
+
+// Synchronously extract all already-loaded same-origin CSS rules from document.styleSheets
+// so html2canvas NEVER depends on re-fetching <link rel="stylesheet"> inside its hidden iframe
+// (which breaks when hashes rotate after deploys, CORS fails, or iframe onload races).
+const collectLiveDocumentCss = (): string => {
+  if (typeof document === 'undefined') return '';
+  const chunks: string[] = [];
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      const rules = sheet.cssRules;
+      if (!rules) continue;
+      for (const rule of Array.from(rules)) {
+        if (rule && typeof rule.cssText === 'string') {
+          chunks.push(rule.cssText);
+        }
+      }
+    } catch {
+      // External cross-origin stylesheets (e.g. Google Fonts) cannot be read via cssRules; skip safely
+    }
+  }
+  return sanitizeColorString(chunks.join('\n'));
 };
 
-export const safeHtml2Canvas = async (element: HTMLElement): Promise<HTMLCanvasElement> => {
-  return await withSafeComputedStyle(async () => {
-    return await html2canvas(element, {
-      scale: 1.5,
-      useCORS: true,
-      logging: false,
-      windowWidth: 794,
-      onclone: (_clonedDoc, clonedElement) => {
-        // Ensure cloned element is fully visible in cloned document
+interface ElementStyleSnapshot {
+  isSvg: boolean;
+  styles: Record<string, string>;
+}
+
+const PDF_SNAP_ATTR = 'data-pdf-snap-id';
+
+const captureElementStyleSnapshots = (
+  rootEl: HTMLElement,
+  nativeGetComputedStyle: typeof window.getComputedStyle
+): { snapshots: Map<string, ElementStyleSnapshot>; taggedElements: Element[] } => {
+  const snapshots = new Map<string, ElementStyleSnapshot>();
+  const taggedElements: Element[] = [];
+  const allNodes: Element[] = [rootEl, ...Array.from(rootEl.querySelectorAll('*'))];
+
+  allNodes.forEach((node, idx) => {
+    const snapId = String(idx);
+    node.setAttribute(PDF_SNAP_ATTR, snapId);
+    taggedElements.push(node);
+
+    try {
+      const cs = nativeGetComputedStyle.call(window, node);
+
+      if (node instanceof SVGElement) {
+        // Only snapshot root <svg> box sizing/color; preserve internal SVG paths/shapes as-is
+        if (node.tagName.toLowerCase() === 'svg') {
+          snapshots.set(snapId, {
+            isSvg: true,
+            styles: {
+              display: cs.display,
+              width: cs.width,
+              height: cs.height,
+              color: sanitizeColorString(cs.color),
+              flexShrink: cs.flexShrink
+            }
+          });
+        }
+        return;
+      }
+
+      if (!(node instanceof HTMLElement)) return;
+
+      const styles: Record<string, string> = {
+        display: cs.display,
+        boxSizing: cs.boxSizing,
+        position: cs.position,
+        zIndex: cs.zIndex,
+        overflowX: cs.overflowX,
+        overflowY: cs.overflowY,
+
+        // Flex & Grid layout
+        flexDirection: cs.flexDirection,
+        flexWrap: cs.flexWrap,
+        justifyContent: cs.justifyContent,
+        alignItems: cs.alignItems,
+        alignContent: cs.alignContent,
+        alignSelf: cs.alignSelf,
+        flexGrow: cs.flexGrow,
+        flexShrink: cs.flexShrink,
+        flexBasis: cs.flexBasis,
+        order: cs.order,
+        columnGap: cs.columnGap,
+        rowGap: cs.rowGap,
+        gridTemplateColumns: cs.gridTemplateColumns,
+        gridTemplateRows: cs.gridTemplateRows,
+        gridColumnStart: cs.gridColumnStart,
+        gridColumnEnd: cs.gridColumnEnd,
+        gridRowStart: cs.gridRowStart,
+        gridRowEnd: cs.gridRowEnd,
+
+        // Spacing & Sizing constraints
+        marginTop: node.classList.contains('mt-auto') || node.style.marginTop === 'auto' ? 'auto' : cs.marginTop,
+        marginRight:
+          node.classList.contains('mr-auto') || node.classList.contains('mx-auto') || node.style.marginRight === 'auto'
+            ? 'auto'
+            : cs.marginRight,
+        marginBottom: node.classList.contains('mb-auto') || node.style.marginBottom === 'auto' ? 'auto' : cs.marginBottom,
+        marginLeft:
+          node.classList.contains('ml-auto') || node.classList.contains('mx-auto') || node.style.marginLeft === 'auto'
+            ? 'auto'
+            : cs.marginLeft,
+        paddingTop: cs.paddingTop,
+        paddingRight: cs.paddingRight,
+        paddingBottom: cs.paddingBottom,
+        paddingLeft: cs.paddingLeft,
+        minWidth: cs.minWidth,
+        maxWidth: cs.maxWidth,
+        minHeight: cs.minHeight,
+        maxHeight: cs.maxHeight,
+
+        // Borders & Radius
+        borderTopLeftRadius: cs.borderTopLeftRadius,
+        borderTopRightRadius: cs.borderTopRightRadius,
+        borderBottomRightRadius: cs.borderBottomRightRadius,
+        borderBottomLeftRadius: cs.borderBottomLeftRadius,
+        borderCollapse: cs.borderCollapse,
+        borderSpacing: cs.borderSpacing,
+
+        // Colors & Visuals
+        backgroundColor: sanitizeColorString(cs.backgroundColor),
+        color: sanitizeColorString(cs.color),
+        opacity: node === rootEl ? '1' : cs.opacity === '0' ? '0' : '1',
+        visibility: cs.visibility === 'hidden' ? 'hidden' : 'visible',
+
+        // Typography
+        fontFamily: cs.fontFamily,
+        fontSize: cs.fontSize,
+        fontWeight: cs.fontWeight,
+        fontStyle: cs.fontStyle,
+        lineHeight: cs.lineHeight,
+        letterSpacing: cs.letterSpacing,
+        textAlign: cs.textAlign,
+        textTransform: cs.textTransform,
+        textDecorationLine: cs.textDecorationLine,
+        textDecorationColor: sanitizeColorString(cs.textDecorationColor),
+        whiteSpace: cs.whiteSpace,
+        wordBreak: cs.wordBreak,
+        overflowWrap: cs.overflowWrap,
+        verticalAlign: cs.verticalAlign,
+        listStyleType: cs.listStyleType,
+        listStylePosition: cs.listStylePosition
+      };
+
+      // Position offsets only when positioned
+      if (cs.position !== 'static') {
+        styles.top = cs.top;
+        styles.right = cs.right;
+        styles.bottom = cs.bottom;
+        styles.left = cs.left;
+      }
+
+      // Copy per-side borders cleanly (avoids stray borders when borderStyle is none)
+      const sides = ['Top', 'Right', 'Bottom', 'Left'] as const;
+      for (const side of sides) {
+        const bStyle = (cs as any)[`border${side}Style`];
+        const bWidth = (cs as any)[`border${side}Width`];
+        if (bStyle && bStyle !== 'none' && bWidth && bWidth !== '0px') {
+          styles[`border${side}Style`] = bStyle;
+          styles[`border${side}Width`] = bWidth;
+          styles[`border${side}Color`] = sanitizeColorString((cs as any)[`border${side}Color`]);
+        } else {
+          styles[`border${side}Style`] = 'none';
+          styles[`border${side}Width`] = '0px';
+        }
+      }
+
+      if (cs.backgroundImage && cs.backgroundImage !== 'none') {
+        styles.backgroundImage = sanitizeColorString(cs.backgroundImage);
+        styles.backgroundSize = cs.backgroundSize;
+        styles.backgroundPosition = cs.backgroundPosition;
+        styles.backgroundRepeat = cs.backgroundRepeat;
+      }
+
+      if (cs.boxShadow && cs.boxShadow !== 'none') {
+        styles.boxShadow = sanitizeColorString(cs.boxShadow);
+      }
+
+      // Copy explicit width/height ONLY where safe so inline text spans never suffer subpixel wrapping
+      const tag = node.tagName.toLowerCase();
+      const classStr = typeof node.className === 'string' ? node.className : '';
+      const isEmptyVisualBox = node.childNodes.length === 0 && cs.display !== 'inline';
+      const hasExplicitWidthClass = /\bw-(?:\d+|\[|full|px|1\/2|1\/3|2\/3|1\/4|3\/4)\b/.test(classStr);
+      const hasExplicitHeightClass = /\bh-(?:\d+|\[|full|px)\b/.test(classStr);
+
+      if (node === rootEl || tag === 'img' || tag === 'canvas' || tag === 'hr' || isEmptyVisualBox) {
+        if (cs.width && cs.width !== 'auto') styles.width = cs.width;
+        if (cs.height && cs.height !== 'auto') styles.height = cs.height;
+      } else if (tag === 'table') {
+        if (cs.width && cs.width !== 'auto') styles.width = cs.width;
+      } else {
+        if (hasExplicitWidthClass || node.style.width) {
+          if (node.style.width) styles.width = node.style.width;
+          else if (cs.width && cs.width !== 'auto') styles.width = cs.width;
+        }
+        if (hasExplicitHeightClass || node.style.height) {
+          if (node.style.height) styles.height = node.style.height;
+          else if (cs.height && cs.height !== 'auto') styles.height = cs.height;
+        }
+      }
+
+      snapshots.set(snapId, { isSvg: false, styles });
+    } catch {
+      // ignore element snapshot failure safely
+    }
+  });
+
+  return { snapshots, taggedElements };
+};
+
+export const prepareSafeHtml2CanvasCapture = (element: HTMLElement) => {
+  const nativeGetComputedStyle = window.getComputedStyle;
+  const liveCss = collectLiveDocumentCss();
+  const { snapshots, taggedElements } = captureElementStyleSnapshots(element, nativeGetComputedStyle);
+
+  const onclone = (clonedDoc: Document, clonedElement: HTMLElement) => {
+    // 1. Wrap cloned document defaultView.getComputedStyle with modern color sanitizer
+    if (clonedDoc.defaultView) {
+      const origClonedGCS = clonedDoc.defaultView.getComputedStyle;
+      clonedDoc.defaultView.getComputedStyle = function (elt: Element, pseudoElt?: string | null) {
         try {
-          if (clonedElement) {
-            clonedElement.style.opacity = '1';
-            clonedElement.style.visibility = 'visible';
-          }
+          const orig = origClonedGCS.call(clonedDoc.defaultView, elt, pseudoElt);
+          return createComputedStyleProxy(orig);
         } catch {
-          // ignore
+          return origClonedGCS.call(clonedDoc.defaultView, elt, pseudoElt);
         }
+      };
+    }
 
-        // 1. Wrap cloned document defaultView.getComputedStyle if present
-        if (_clonedDoc.defaultView) {
-          const origClonedGCS = _clonedDoc.defaultView.getComputedStyle;
-          _clonedDoc.defaultView.getComputedStyle = function (elt: Element, pseudoElt?: string | null) {
-            try {
-              const orig = origClonedGCS.call(_clonedDoc.defaultView, elt, pseudoElt);
-              return createComputedStyleProxy(orig);
-            } catch {
-              return origClonedGCS.call(_clonedDoc.defaultView, elt, pseudoElt);
-            }
-          };
+    // 2. Remove external <link rel="stylesheet"> in the cloned iframe so Chrome NEVER races,
+    // fails CORS, or hits stale 404/HTML-fallback CSS URLs after a deployment
+    clonedDoc.querySelectorAll('link[rel="stylesheet"]').forEach((linkEl) => {
+      try {
+        linkEl.remove();
+      } catch {
+        // ignore
+      }
+    });
+
+    // 3. Sanitize any existing <style> tags within clonedDoc
+    clonedDoc.querySelectorAll('style').forEach((styleEl) => {
+      try {
+        const css = styleEl.textContent || '';
+        if (
+          css.includes('oklch') ||
+          css.includes('oklab') ||
+          css.includes('color(') ||
+          css.includes('color-mix')
+        ) {
+          styleEl.textContent = sanitizeColorString(css);
         }
+      } catch {
+        // ignore
+      }
+    });
 
-        // 2. Sanitize any modern oklch/oklab in all <style> tags within clonedDoc
-        _clonedDoc.querySelectorAll('style').forEach((styleEl) => {
-          try {
-            let css = styleEl.textContent || '';
-            if (css.includes('oklch') || css.includes('oklab') || css.includes('color(')) {
-              css = css.replace(/oklch\([^)]+\)/gi, (m) => convertSingleColorToRgb(m));
-              css = css.replace(/oklab\([^)]+\)/gi, (m) => convertSingleColorToRgb(m));
-              styleEl.textContent = css;
-            }
-          } catch {
-            // ignore
-          }
-        });
+    // 4. Inject synchronously collected live stylesheet + safe PDF base reset into clonedDoc.head
+    try {
+      const injectedStyle = clonedDoc.createElement('style');
+      injectedStyle.setAttribute('data-pdf-inlined-css', 'true');
+      injectedStyle.textContent = [
+        '*, *::before, *::after { box-sizing: border-box; }',
+        'html, body { margin: 0; padding: 0; background-color: #FFFFFF !important; }',
+        liveCss
+      ].join('\n');
+      (clonedDoc.head || clonedDoc.documentElement).appendChild(injectedStyle);
+    } catch {
+      // ignore
+    }
 
-        // 3. Sanitize inline styles on all elements
-        const allElements = _clonedDoc.querySelectorAll<HTMLElement>('*');
-        allElements.forEach((el) => {
-          try {
-            if (el.style) {
-              const colorKeys = [
-                'color',
-                'backgroundColor',
-                'borderColor',
-                'borderTopColor',
-                'borderRightColor',
-                'borderBottomColor',
-                'borderLeftColor',
-                'outlineColor',
-                'boxShadow'
-              ] as const;
+    // 5. Bake exact live-resolved computed styles onto every node in clonedElement
+    if (clonedElement) {
+      const clonedNodes: Element[] = [clonedElement, ...Array.from(clonedElement.querySelectorAll('*'))];
+      clonedNodes.forEach((clonedNode) => {
+        const snapId = clonedNode.getAttribute(PDF_SNAP_ATTR);
+        if (!snapId) return;
+        const snap = snapshots.get(snapId);
+        if (!snap) return;
 
-              for (const k of colorKeys) {
-                const val = (el.style as any)[k];
-                if (typeof val === 'string' && (val.includes('oklch') || val.includes('oklab') || val.includes('color('))) {
-                  (el.style as any)[k] = sanitizeColorString(val);
+        try {
+          if (clonedNode instanceof HTMLElement || clonedNode instanceof SVGElement) {
+            const styleObj = (clonedNode as HTMLElement).style;
+            if (styleObj) {
+              for (const [prop, val] of Object.entries(snap.styles)) {
+                if (val !== undefined && val !== '') {
+                  (styleObj as any)[prop] = val;
                 }
               }
             }
-          } catch {
-            // ignore
           }
-        });
-
-        // 4. Ensure cloned target and all ancestor nodes have opacity: 1 and visibility: visible
-        let curr: HTMLElement | null = clonedElement;
-        while (curr) {
-          if (curr.style) {
-            curr.style.opacity = '1';
-            curr.style.visibility = 'visible';
-          }
-          curr = curr.parentElement;
+        } catch {
+          // ignore individual property errors
         }
+      });
+    }
+
+    // 6. Sanitize any remaining inline modern colors across clonedDoc
+    clonedDoc.querySelectorAll<HTMLElement>('*').forEach((el) => {
+      try {
+        if (!el.style) return;
+        const colorKeys = [
+          'color',
+          'backgroundColor',
+          'backgroundImage',
+          'borderColor',
+          'borderTopColor',
+          'borderRightColor',
+          'borderBottomColor',
+          'borderLeftColor',
+          'outlineColor',
+          'boxShadow'
+        ] as const;
+
+        for (const k of colorKeys) {
+          const val = (el.style as any)[k];
+          if (
+            typeof val === 'string' &&
+            (val.includes('oklch') || val.includes('oklab') || val.includes('color(') || val.includes('color-mix'))
+          ) {
+            (el.style as any)[k] = sanitizeColorString(val);
+          }
+        }
+      } catch {
+        // ignore
       }
     });
-  });
+
+    // 7. Guarantee cloned target and all ancestor nodes are fully visible
+    let curr: HTMLElement | null = clonedElement;
+    while (curr) {
+      if (curr.style) {
+        curr.style.opacity = '1';
+        curr.style.visibility = 'visible';
+      }
+      curr = curr.parentElement;
+    }
+  };
+
+  const cleanup = () => {
+    taggedElements.forEach((el) => {
+      try {
+        el.removeAttribute(PDF_SNAP_ATTR);
+      } catch {
+        // ignore
+      }
+    });
+  };
+
+  return { onclone, cleanup };
+};
+
+export const safeHtml2Canvas = async (element: HTMLElement): Promise<HTMLCanvasElement> => {
+  // Ensure web fonts have settled (with short ceiling so it never stalls offline)
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    try {
+      await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 350))]);
+    } catch {
+      // ignore
+    }
+  }
+
+  const { onclone, cleanup } = prepareSafeHtml2CanvasCapture(element);
+
+  try {
+    return await withSafeComputedStyle(async () => {
+      return await html2canvas(element, {
+        scale: 2,
+        useCORS: true,
+        logging: false,
+        backgroundColor: '#FFFFFF',
+        windowWidth: Math.max(794, element.scrollWidth || 794),
+        onclone
+      });
+    });
+  } finally {
+    cleanup();
+  }
 };
 
 export const generatePrescriptionPDF = async (
@@ -677,7 +1046,7 @@ export const generatePrescriptionPDF = async (
           <span className={`font-bold text-[#0F172A] m-0 ${isDense ? 'text-[9.5px]' : isCompact ? 'text-[10.5px]' : 'text-[11.5px]'}`}>
             {displayIndex}. {item.name}
           </span>
-          <span className={`bg-[#EEF2F6] text-[#334155] font-bold px-1.5 py-0.2 rounded border border-[#CBD5E1] m-0 shrink-0 ${isDense ? 'text-[7px]' : isCompact ? 'text-[7.5px]' : 'text-[8px]'}`}>
+          <span className={`bg-[#EEF2F6] text-[#334155] font-bold px-1.5 py-0.5 rounded border border-[#CBD5E1] m-0 shrink-0 ${isDense ? 'text-[7px]' : isCompact ? 'text-[7.5px]' : 'text-[8px]'}`}>
             {item.brand || enriched.brand} • {isNational ? 'Nacional (Associação)' : 'Importado (Anvisa RDC 660)'}
           </span>
         </div>
@@ -1185,7 +1554,7 @@ export const generatePrescriptionPDF = async (
       }
     }
 
-    const filename = `Receita_Medica_${sanitizedUserName}.pdf`;
+    const filename = `Receita_Medica_${sanitizedUserName.replace(/\s+/g, '_')}.pdf`;
     const resultBlob = pdf.output('blob');
     if (!patientData?.returnBlob) {
       await deliverPdfBlob(resultBlob, filename);
@@ -2755,7 +3124,7 @@ export const generateAgronomicReportPDF = async (userName: string, agronomicData
   container.style.top = '0';
   container.style.width = '794px';
   container.style.zIndex = '-9999';
-  container.style.opacity = '0';
+  container.style.opacity = '1';
   container.style.pointerEvents = 'none';
   document.body.appendChild(container);
 
@@ -3585,6 +3954,7 @@ export const generateTclePDF = async (
   container.style.backgroundColor = '#FFFFFF';
   container.style.color = '#0F172A';
   container.style.zIndex = '-9999';
+  container.style.opacity = '1';
   container.style.pointerEvents = 'none';
   document.body.appendChild(container);
 
