@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { resolvePatientServicesDisplay, formatBRL } from '../data/servicesCatalog';
 import { 
   Users, 
   MessageSquare, 
@@ -1128,36 +1129,32 @@ export function PsychologistDashboardScreen() {
                       {currentPatient.patientName || (currentPatient as any).name || 'Paciente'}
                     </h3>
                     {(() => {
-                      const cPlan =
-                        currentPatient.plan ||
-                        (currentPatient as any).selectedOffer ||
-                        currentPatient.answers?.plan ||
-                        currentPatient.answers?.selectedOffer ||
-                        (currentPatient.isPremium ? 'complete' : 'psychologist');
-                      if (cPlan === 'complete') {
-                        return (
-                          <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-400/50 px-2 py-0.5 rounded-full font-extrabold">
-                            👑 Plano Completo 360° (Médico + Psicólogo)
-                          </span>
-                        );
-                      }
-                      if (cPlan === 'premium') {
-                        return (
-                          <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-400/50 px-2 py-0.5 rounded-full font-extrabold">
-                            👑 VIP Premium (R$ 249,90)
-                          </span>
-                        );
-                      }
-                      if (cPlan === 'basic') {
-                        return (
-                          <span className="text-[10px] bg-[#142A1D] text-[#4ADE80] border border-[#22C55E]/40 px-2 py-0.5 rounded-full font-bold">
-                            🌱 Consulta Essencial (R$ 49,90)
-                          </span>
-                        );
-                      }
+                      const resolved = resolvePatientServicesDisplay(currentPatient);
                       return (
-                        <span className="text-[10px] bg-purple-500/20 text-purple-300 border border-purple-500/30 px-2 py-0.5 rounded-full font-bold">
-                          🧠 Consulta Psicológica (R$ 150,00)
+                        <span className="inline-flex flex-wrap items-center gap-1">
+                          {resolved.badges.map((badge) => (
+                            <span
+                              key={badge.id}
+                              className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${
+                                badge.tone === 'amber'
+                                  ? 'bg-amber-500/20 text-amber-300 border-amber-400/50'
+                                  : badge.tone === 'blue'
+                                    ? 'bg-sky-500/20 text-sky-300 border-sky-400/50'
+                                    : badge.tone === 'emerald'
+                                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
+                                      : badge.tone === 'cyan'
+                                        ? 'bg-cyan-500/20 text-cyan-300 border-cyan-400/50'
+                                        : badge.tone === 'purple'
+                                          ? 'bg-purple-500/20 text-purple-300 border-purple-500/30'
+                                          : 'bg-[#142A1D] text-[#4ADE80] border-[#22C55E]/40'
+                              }`}
+                            >
+                              {badge.shortLabel}
+                            </span>
+                          ))}
+                          <span className="text-[10px] font-mono bg-white/10 text-white/90 border border-white/15 px-1.5 py-0.5 rounded-full font-bold">
+                            {formatBRL(resolved.paidAmount)}
+                          </span>
                         </span>
                       );
                     })()}

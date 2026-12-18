@@ -33,6 +33,7 @@ import {
 import QRCode from 'qrcode';
 import { fetchApi } from '../utils/apiClient';
 import { useAdminStore } from '../store/useAdminStore';
+import { resolvePatientServicesDisplay, formatBRL, ServiceBadgeTone } from '../data/servicesCatalog';
 import { cbdGuideData, CBDCategory, CBDProduct } from '../data/cbdGuide';
 import { mergeProductCatalogs, subscribeToFirestoreCatalog, syncCatalogToFirestore } from '../utils/productCatalog';
 import { useStore } from '../store/useStore';
@@ -96,6 +97,10 @@ export const AdminDashboardScreen = () => {
       isPremium: isPrem,
       plan: planName,
       queueType: targetQueueType,
+      ...(Array.isArray(patient.selectedServiceIds) && patient.selectedServiceIds.length > 0 ? { selectedServiceIds: patient.selectedServiceIds } : {}),
+      ...(Array.isArray(patient.selectedServices) && patient.selectedServices.length > 0 ? { selectedServices: patient.selectedServices } : {}),
+      ...(patient.servicesSummary ? { servicesSummary: patient.servicesSummary } : {}),
+      ...(patient.paidAmount || patient.lastPaymentAmount ? { paidAmount: Number(patient.paidAmount || patient.lastPaymentAmount), lastPaymentAmount: Number(patient.paidAmount || patient.lastPaymentAmount) } : {}),
       status: 'waiting',
       joinedAt: new Date().toISOString(),
       hasUnread: true,
@@ -2385,17 +2390,30 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
                   const lastActiveMs = p.lastActive?.toMillis ? p.lastActive.toMillis() : (p.lastActive?.seconds ? p.lastActive.seconds * 1000 : (p.lastActive ? new Date(p.lastActive).getTime() : 0));
                   const isOnline = lastActiveMs > 0 && (Date.now() - lastActiveMs) < 5 * 60000;
 
-                  // Resolvendo plano real contratado
-                  const isPrem = !!(p.isPremium || p.tier === 'Premium' || p.plan === 'premium' || p.answers?.isPremium || p.pagamento_premium);
-                  const planLabel = isPrem ? '👑 Premium (VIP)' : '⚡ Essencial';
-
-                  // Resolvendo status de pagamento
+                  // Item na Fila do médico
                   const cleanPEmail = (p.email || '').trim().toLowerCase();
-                  const matchedPayment = payments.find(pay => 
-                    (pay.patientId && pay.patientId === p.id) ||
-                    (cleanPEmail && pay.payerEmail && pay.payerEmail.trim().toLowerCase() === cleanPEmail)
-                  );
+                  const qItem = queue.find(q => q.id === p.id || (cleanPEmail && q.email && q.email.trim().toLowerCase() === cleanPEmail));
+
+                  // Resolvendo status de pagamento (prioriza pagamento mais recente do paciente)
+                  const matchingPayments = payments
+                    .filter(pay => 
+                      (pay.patientId && pay.patientId === p.id) ||
+                      (cleanPEmail && (pay.payerEmail || pay.patientEmail) && String(pay.payerEmail || pay.patientEmail).trim().toLowerCase() === cleanPEmail)
+                    )
+                    .sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime());
+                  const matchedPayment = matchingPayments[0];
                   const hasPaid = !!(p.pagamento_consulta === true || p.hasPaid === true || p.isPaid === true || p.bypassedPayment === true || matchedPayment);
+
+                  // Resolvendo plano e serviços reais contratados (incluindo os novos serviços individuais)
+                  const serviceDisplay = resolvePatientServicesDisplay(p, matchedPayment, qItem);
+                  const badgeToneClass: Record<ServiceBadgeTone, string> = {
+                    neon: 'bg-mecura-neon/15 text-mecura-neon border border-mecura-neon/30',
+                    amber: 'bg-amber-500/15 text-amber-300 border border-amber-400/40',
+                    blue: 'bg-sky-500/15 text-sky-300 border border-sky-400/40',
+                    purple: 'bg-purple-500/20 text-purple-300 border border-purple-500/40',
+                    emerald: 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/40',
+                    cyan: 'bg-cyan-500/15 text-cyan-300 border border-cyan-400/40'
+                  };
 
                   // Resolvendo Data e Hora formatadas
                   let formattedDate = 'N/A';
@@ -2407,9 +2425,6 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
                       }
                     } catch (e) {}
                   }
-
-                  // Item na Fila do médico
-                  const qItem = queue.find(q => q.id === p.id || (cleanPEmail && q.email && q.email.trim().toLowerCase() === cleanPEmail));
 
                   return (
                   <div key={`${p.id || 'pat'}-${pIdx}`} className="grid grid-cols-6 p-4 items-center gap-2 hover:bg-white/[0.02] transition-colors">
@@ -2428,22 +2443,24 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
                       </div>
                     </div>
 
-                    {/* Plano Adquirido */}
-                    <div>
-                       <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold ${
-                         isPrem 
-                           ? 'bg-purple-500/20 text-purple-300 border border-purple-500/40 shadow-[0_0_10px_rgba(168,85,247,0.2)]' 
-                           : 'bg-mecura-neon/15 text-mecura-neon border border-mecura-neon/30'
-                       }`}>
-                         {planLabel}
-                       </span>
+                    {/* Plano / Serviços Adquiridos */}
+                    <div className="flex flex-wrap gap-1 pr-1">
+                      {serviceDisplay.badges.map((badge) => (
+                        <span
+                          key={badge.id}
+                          title={`${badge.label}${badge.price ? ` (${formatBRL(badge.price)})` : ''}`}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold leading-tight ${badgeToneClass[badge.tone]}`}
+                        >
+                          {badge.shortLabel}
+                        </span>
+                      ))}
                     </div>
 
                     {/* Status do Pagamento */}
                     <div className="flex flex-col gap-1">
                        {hasPaid ? (
                           <span className="inline-flex items-center gap-1 text-emerald-400 font-bold text-xs bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-1 rounded-full w-fit">
-                            <CheckCircle className="w-3.5 h-3.5 text-emerald-400" /> Pago ({isPrem ? 'R$ 249,90' : 'R$ 49,90'})
+                            <CheckCircle className="w-3.5 h-3.5 text-emerald-400" /> Pago ({formatBRL(serviceDisplay.paidAmount)})
                           </span>
                        ) : (
                           <span className="inline-flex items-center gap-1 text-amber-400 font-medium text-xs bg-amber-500/15 border border-amber-500/30 px-2.5 py-1 rounded-full w-fit">

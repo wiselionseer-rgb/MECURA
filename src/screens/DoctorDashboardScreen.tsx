@@ -73,7 +73,19 @@ const WhatsAppIcon = ({ className = "w-4 h-4" }: { className?: string }) => (
     <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.007c.106.005.249-.04.39.299.144.347.491 1.2.534 1.287.043.087.072.188.014.303-.058.116-.087.188-.173.289l-.26.303c-.087.087-.177.182-.076.355.101.173.45 1.085 1.276 1.821.65.579 1.199.759 1.372.845.173.086.274.072.375-.044.101-.116.433-.505.549-.679.116-.173.231-.145.39-.087s1.011.477 1.184.564.289.13.332.202c.043.073.043.419-.101.824z" />
   </svg>
 );
-import { setDoc, doc, updateDoc, getDoc, getDocs, collection } from 'firebase/firestore';
+import { setDoc, doc, updateDoc, getDoc, getDocs, collection, query, where, limit } from 'firebase/firestore';
+import {
+  INDIVIDUAL_SERVICES,
+  ServiceId,
+  ServiceBadgeTone,
+  calculateServicesTotal,
+  formatBRL,
+  formatServicesSummary,
+  getEffectiveServicePrice,
+  getServicesByIds,
+  resolvePatientServicesDisplay,
+  resolvePlanFromSelectedServices
+} from '../data/servicesCatalog';
 import { db, auth } from '../firebase';
 import { requestNotificationPermission, getNotificationPermission, testNotification, showNativeNotification, subscribeToBackgroundNotifications, triggerBackgroundPush } from '../utils/notifications';
 import { playNotificationSound, initAudioUnlock } from '../utils/sound';
@@ -623,6 +635,9 @@ export function DoctorDashboardScreen() {
 
   const [showNeuroTestsBanner, setShowNeuroTestsBanner] = useState(true);
   const [actionToastMessage, setActionToastMessage] = useState<string | null>(null);
+  const [serviceEditorPatient, setServiceEditorPatient] = useState<any | null>(null);
+  const [serviceEditorIds, setServiceEditorIds] = useState<ServiceId[]>([]);
+  const [isSavingServices, setIsSavingServices] = useState(false);
 
   const showActionToast = (msg: string) => {
     setActionToastMessage(msg);
@@ -1867,6 +1882,62 @@ export function DoctorDashboardScreen() {
       enrichedPatient.isPremium = resolvedIsPremium;
       (enrichedPatient as any).pagamento_premium = resolvedIsPremium;
 
+      // Merge contracted individual services & real paid amount from queue, user profile, or latest payment
+      let mergedServiceIds: string[] =
+        (Array.isArray(qd?.selectedServiceIds) && qd.selectedServiceIds.length > 0 ? qd.selectedServiceIds : null) ||
+        (Array.isArray(userData?.selectedServiceIds) && userData.selectedServiceIds.length > 0 ? userData.selectedServiceIds : null) ||
+        (Array.isArray((patient as any).selectedServiceIds) && (patient as any).selectedServiceIds.length > 0 ? (patient as any).selectedServiceIds : null) ||
+        (Array.isArray(qd?.answers?.selectedServiceIds) && qd.answers.selectedServiceIds.length > 0 ? qd.answers.selectedServiceIds : null) ||
+        (Array.isArray(userData?.answers?.selectedServiceIds) && userData.answers.selectedServiceIds.length > 0 ? userData.answers.selectedServiceIds : null) ||
+        [];
+      let mergedServicesSummary: string =
+        qd?.servicesSummary ||
+        userData?.servicesSummary ||
+        (patient as any).servicesSummary ||
+        qd?.answers?.servicesSummary ||
+        userData?.answers?.servicesSummary ||
+        '';
+      let mergedPaidAmount: number | undefined =
+        Number(qd?.paidAmount || qd?.lastPaymentAmount || userData?.paidAmount || userData?.lastPaymentAmount || (patient as any).paidAmount || (patient as any).lastPaymentAmount || 0) || undefined;
+
+      // Single indexed fallback lookup on payments only if service list or real paid amount is missing on older queue docs
+      if (mergedServiceIds.length === 0 || !mergedPaidAmount) {
+        try {
+          const pSnap = await getDocs(
+            query(collection(db, 'payments'), where('patientId', '==', patient.id), limit(5))
+          );
+          if (!pSnap.empty) {
+            const latestPay = pSnap.docs
+              .map((d) => d.data())
+              .sort((a: any, b: any) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime())[0];
+            if (latestPay) {
+              if (mergedServiceIds.length === 0 && Array.isArray(latestPay.selectedServiceIds) && latestPay.selectedServiceIds.length > 0) {
+                mergedServiceIds = latestPay.selectedServiceIds;
+              }
+              if (!mergedServicesSummary && (latestPay.servicesSummary || latestPay.type)) {
+                mergedServicesSummary = latestPay.servicesSummary || latestPay.type;
+              }
+              if (!mergedPaidAmount && (latestPay.grossValue || latestPay.value)) {
+                mergedPaidAmount = Number(latestPay.grossValue || latestPay.value);
+              }
+            }
+          }
+        } catch {
+          // ignore payment lookup failure
+        }
+      }
+
+      if (mergedServiceIds.length > 0) {
+        (enrichedPatient as any).selectedServiceIds = mergedServiceIds;
+      }
+      if (mergedServicesSummary) {
+        (enrichedPatient as any).servicesSummary = mergedServicesSummary;
+      }
+      if (mergedPaidAmount) {
+        (enrichedPatient as any).paidAmount = mergedPaidAmount;
+        (enrichedPatient as any).lastPaymentAmount = mergedPaidAmount;
+      }
+
       // Deep-merge all triage answers and individual tests from user profile, queue, active_consultations, and local queue entry
       // so partial queue answers never overwrite the complete onboarding triage or individual test results
       const allSources = [cd?.answers, qd?.answers, userData?.answers, patient.answers].filter(
@@ -2283,138 +2354,147 @@ export function DoctorDashboardScreen() {
     return planType === 'premium' || planType === 'complete';
   };
 
-  const handleTogglePatientPlan = async (patient: any) => {
+  const handleOpenServiceEditor = (patient: any) => {
     if (!patient || !patient.id) return;
-    const currentPlan = getPatientPlanType(patient);
-    const nextPlan: 'basic' | 'premium' | 'complete' =
-      currentPlan === 'basic'
-        ? 'premium'
-        : currentPlan === 'premium'
-        ? 'complete'
-        : 'basic';
-    const newPrem = nextPlan === 'premium' || nextPlan === 'complete';
+    const resolved = resolvePatientServicesDisplay(patient);
+    const initialIds: ServiceId[] =
+      resolved.serviceIds.length > 0
+        ? resolved.serviceIds
+        : resolved.legacyPlan === 'psychologist'
+          ? ['psicologo_acompanhamento']
+          : resolved.legacyPlan === 'complete'
+            ? ['consulta_evolutivo', 'psicologo_acompanhamento']
+            : resolved.legacyPlan === 'premium'
+              ? ['consulta_evolutivo']
+              : ['consulta_essencial'];
+    setServiceEditorIds(initialIds);
+    setServiceEditorPatient(patient);
+  };
+
+  const handleToggleEditorService = (id: ServiceId) => {
+    setServiceEditorIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleSaveEditedServices = async () => {
+    if (!serviceEditorPatient?.id || serviceEditorIds.length === 0) return;
+    setIsSavingServices(true);
+    const target = serviceEditorPatient;
+    const meta = resolvePlanFromSelectedServices(serviceEditorIds);
+    const items = getServicesByIds(serviceEditorIds);
+    const summaryLabel = formatServicesSummary(serviceEditorIds);
+    const totalAmount = calculateServicesTotal(serviceEditorIds);
+    const serializedServices = items.map((s) => ({
+      id: s.id,
+      name: s.name,
+      shortName: s.shortName,
+      category: s.category,
+      price: getEffectiveServicePrice(s.id, serviceEditorIds)
+    }));
+
     const updatedAnswers = {
-      ...(patient.answers || {}),
-      isPremium: newPrem,
-      pagamento_premium: newPrem,
-      plan: nextPlan,
-      selectedOffer: nextPlan,
-      tier: nextPlan,
+      ...(target.answers || {}),
+      isPremium: meta.isPremium,
+      pagamento_premium: meta.isPremium,
+      plan: meta.plan,
+      selectedOffer: meta.plan,
+      tier: meta.plan,
+      selectedServiceIds: serviceEditorIds,
+      selectedServices: serializedServices,
+      servicesSummary: summaryLabel
+    };
+
+    const patchFields = {
+      isPremium: meta.isPremium,
+      pagamento_premium: meta.isPremium,
+      plan: meta.plan,
+      selectedOffer: meta.plan,
+      tier: meta.plan,
+      queueType: meta.queueType,
+      allowDualChat: meta.allowDualChat,
+      selectedServiceIds: serviceEditorIds,
+      selectedServices: serializedServices,
+      servicesSummary: summaryLabel,
+      paidAmount: totalAmount,
+      lastPaymentAmount: totalAmount,
+      answers: updatedAnswers
     };
 
     useStore.setState((state) => ({
       queue: state.queue.map((p) =>
-        p.id === patient.id
-          ? { ...p, isPremium: newPrem, pagamento_premium: newPrem, plan: nextPlan, selectedOffer: nextPlan, tier: nextPlan, answers: updatedAnswers } as any
-          : p
+        p.id === target.id ? ({ ...p, ...patchFields } as any) : p
       )
     }));
 
-    if (currentPatient && currentPatient.id === patient.id) {
-      setCurrentPatient({
-        ...currentPatient,
-        isPremium: newPrem,
-        pagamento_premium: newPrem,
-        plan: nextPlan,
-        selectedOffer: nextPlan,
-        tier: nextPlan,
-        answers: updatedAnswers
-      } as any);
+    if (currentPatient && currentPatient.id === target.id) {
+      setCurrentPatient({ ...currentPatient, ...patchFields } as any);
     }
 
-    const planLabel =
-      nextPlan === 'complete'
-        ? '👑 Plano Completo 360° (Médico + Psicólogo)'
-        : nextPlan === 'premium'
-        ? '👑 VIP Premium (R$ 249,90)'
-        : '🌱 Consulta Essencial (R$ 49,90)';
-    alert(`Plano alterado para ${planLabel}`);
-
     try {
-      await setDoc(doc(db, 'queue', patient.id), {
-        isPremium: newPrem,
-        pagamento_premium: newPrem,
-        plan: nextPlan,
-        selectedOffer: nextPlan,
-        tier: nextPlan,
-        answers: updatedAnswers
-      }, { merge: true });
-      await setDoc(doc(db, 'users', patient.id), {
-        isPremium: newPrem,
-        pagamento_premium: newPrem,
-        plan: nextPlan,
-        selectedOffer: nextPlan,
-        tier: nextPlan,
-        answers: updatedAnswers
-      }, { merge: true });
-      fetch('/api/queue/update-status', {
+      await Promise.all([
+        setDoc(doc(db, 'queue', target.id), patchFields, { merge: true }).catch(() => {}),
+        setDoc(doc(db, 'users', target.id), patchFields, { merge: true }).catch(() => {})
+      ]);
+      fetchApi('/api/queue/update-status', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          id: patient.id,
-          plan: nextPlan,
-          selectedOffer: nextPlan,
-          isPremium: newPrem,
-          pagamento_premium: newPrem,
-        }),
+          patientId: target.id,
+          ...patchFields
+        })
       }).catch(() => {});
+      setActionToastMessage(`Serviços atualizados: ${summaryLabel} (${formatBRL(totalAmount)})`);
+      setTimeout(() => setActionToastMessage(null), 3500);
     } catch (err) {
-      console.error("Error toggling patient plan:", err);
+      console.error('Erro ao atualizar serviços do paciente:', err);
+    } finally {
+      setIsSavingServices(false);
+      setServiceEditorPatient(null);
     }
   };
 
+  const handleTogglePatientPlan = async (patient: any) => {
+    handleOpenServiceEditor(patient);
+  };
+
   const renderPatientPlanBadge = (targetPatient: any, stopPropagation = false) => {
-    const planType = getPatientPlanType(targetPatient);
+    const resolved = resolvePatientServicesDisplay(targetPatient);
     const onClick = (e: any) => {
       if (stopPropagation && e?.stopPropagation) e.stopPropagation();
-      handleTogglePatientPlan(targetPatient);
+      handleOpenServiceEditor(targetPatient);
     };
-    if (planType === 'complete') {
-      return (
-        <button
-          type="button"
-          onClick={onClick}
-          title="Plano Completo 360° (Médico + Psicólogo - R$ 387,00) - Clique para alternar plano"
-          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-gradient-to-r from-amber-500/30 via-purple-500/25 to-amber-500/20 text-amber-200 border border-amber-400/70 shadow-[0_0_12px_rgba(245,158,11,0.35)] tracking-wider hover:scale-105 active:scale-95 transition-transform"
-        >
-          <Crown className="w-3 h-3 text-amber-400 fill-amber-400" />
-          COMPLETO 360°
-        </button>
-      );
-    }
-    if (planType === 'premium') {
-      return (
-        <button
-          type="button"
-          onClick={onClick}
-          title="Plano VIP Premium (R$ 249,90) - Clique para alternar plano"
-          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-gradient-to-r from-amber-500/25 to-yellow-500/20 text-amber-300 border border-amber-400/60 shadow-[0_0_12px_rgba(245,158,11,0.35)] tracking-wider hover:scale-105 active:scale-95 transition-transform"
-        >
-          <Crown className="w-3 h-3 text-amber-400 fill-amber-400" />
-          VIP PREMIUM
-        </button>
-      );
-    }
-    if (planType === 'psychologist') {
-      return (
-        <button
-          type="button"
-          onClick={onClick}
-          title="Consulta Psicológica + Laudo (R$ 150,00) - Clique para alternar plano"
-          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-500/20 text-purple-300 border border-purple-400/50 tracking-wider hover:scale-105 active:scale-95 transition-transform"
-        >
-          🧠 PSICÓLOGO
-        </button>
-      );
-    }
+
+    const toneClasses: Record<ServiceBadgeTone, string> = {
+      neon: 'bg-[#142A1D] text-[#4ADE80] border border-[#22C55E]/40',
+      amber: 'bg-gradient-to-r from-amber-500/25 to-yellow-500/15 text-amber-200 border border-amber-400/60',
+      blue: 'bg-sky-500/20 text-sky-200 border border-sky-400/50',
+      purple: 'bg-purple-500/20 text-purple-200 border border-purple-400/50',
+      emerald: 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/50',
+      cyan: 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/50'
+    };
+
+    const tooltip = `${resolved.summaryLabel} (${formatBRL(resolved.paidAmount)}) — Clique para ver ou alterar serviços`;
+
     return (
       <button
         type="button"
         onClick={onClick}
-        title="Plano Essencial (R$ 49,90) - Clique para alternar plano"
-        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#142A1D] text-[#4ADE80] border border-[#22C55E]/40 tracking-wider hover:border-amber-400/60 hover:text-amber-300 transition-colors"
+        title={tooltip}
+        className="inline-flex flex-wrap items-center gap-1 text-left hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer"
       >
-        🌱 ESSENCIAL
+        {resolved.badges.map((badge) => (
+          <span
+            key={badge.id}
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide ${toneClasses[badge.tone]}`}
+          >
+            {badge.tone === 'amber' && <Crown className="w-2.5 h-2.5 text-amber-400 fill-amber-400 shrink-0" />}
+            <span>{badge.shortLabel}</span>
+          </span>
+        ))}
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white/10 text-white/90 border border-white/15">
+          {formatBRL(resolved.paidAmount)}
+        </span>
       </button>
     );
   };
@@ -7583,7 +7663,12 @@ Priorize opções GreenBudzCBD (Calm Vibe Oil 6000mg, Full Balance Oil 3000mg, D
                         </div>
                         <div>
                           <h3 className="text-[#A6FF00] font-bold text-lg">Pagamento Confirmado!</h3>
-                          <p className="text-white text-sm">O paciente realizou o pagamento da Consulta Premium (R$ 249,90). Você pode prosseguir com o atendimento e envio dos laudos.</p>
+                          <p className="text-white text-sm">
+                            {(() => {
+                              const resolved = resolvePatientServicesDisplay(currentPatient);
+                              return `O paciente realizou o pagamento de ${resolved.summaryLabel} (${formatBRL(resolved.paidAmount)}). Você pode prosseguir com o atendimento e emissão dos documentos contratados.`;
+                            })()}
+                          </p>
                         </div>
                       </div>
                       <button
@@ -8783,33 +8868,53 @@ Priorize opções GreenBudzCBD (Calm Vibe Oil 6000mg, Full Balance Oil 3000mg, D
                   {renderPatientPlanBadge(currentPatient, false)}
                 </div>
                 <div className="bg-mecura-surface/50 border border-mecura-elevated rounded-2xl p-4 space-y-3">
-                  <div className="flex justify-between items-center border-b border-mecura-elevated/40 pb-2.5">
-                    <span className="text-xs text-mecura-silver">Plano da Consulta</span>
-                    <button
-                      type="button"
-                      onClick={() => handleTogglePatientPlan(currentPatient)}
-                      title="Clique para alternar o plano"
-                      className="text-xs font-bold transition-all flex items-center gap-1.5 hover:scale-[1.02]"
-                    >
-                      {currentPlanType === 'complete' ? (
-                        <span className="text-amber-200 flex items-center gap-1 font-mono">
-                          <Crown className="w-3 h-3 text-amber-400 fill-amber-400" /> Completo 360° (Médico + Psico)
-                        </span>
-                      ) : currentPlanType === 'premium' ? (
-                        <span className="text-amber-300 flex items-center gap-1 font-mono">
-                          <Crown className="w-3 h-3 text-amber-400 fill-amber-400" /> VIP Premium (R$ 249,90)
-                        </span>
-                      ) : currentPlanType === 'psychologist' ? (
-                        <span className="text-purple-300 flex items-center gap-1 font-mono">
-                          🧠 Consulta Psicológica (R$ 150,00)
-                        </span>
-                      ) : (
-                        <span className="text-[#4ADE80] flex items-center gap-1 font-mono">
-                          🌱 Consulta Essencial (R$ 49,90)
-                        </span>
-                      )}
-                      <span className="text-[10px] text-mecura-silver/80 font-normal underline">(Alterar)</span>
-                    </button>
+                  <div className="border-b border-mecura-elevated/40 pb-2.5 space-y-2">
+                    <div className="flex justify-between items-center">
+                      <span className="text-xs text-mecura-silver">Serviços Contratados</span>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenServiceEditor(currentPatient)}
+                        className="text-[11px] text-mecura-neon hover:underline font-semibold cursor-pointer"
+                      >
+                        Alterar serviços
+                      </button>
+                    </div>
+                    {(() => {
+                      const resolved = resolvePatientServicesDisplay(currentPatient);
+                      return (
+                        <div className="space-y-1.5">
+                          <div className="flex flex-wrap gap-1.5">
+                            {resolved.badges.map((badge) => (
+                              <span
+                                key={badge.id}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                                  badge.tone === 'amber'
+                                    ? 'bg-amber-500/15 text-amber-200 border-amber-400/40'
+                                    : badge.tone === 'blue'
+                                      ? 'bg-sky-500/15 text-sky-200 border-sky-400/40'
+                                      : badge.tone === 'purple'
+                                        ? 'bg-purple-500/15 text-purple-200 border-purple-400/40'
+                                        : badge.tone === 'emerald'
+                                          ? 'bg-emerald-500/15 text-emerald-200 border-emerald-400/40'
+                                          : badge.tone === 'cyan'
+                                            ? 'bg-cyan-500/15 text-cyan-200 border-cyan-400/40'
+                                            : 'bg-[#142A1D] text-[#4ADE80] border-[#22C55E]/40'
+                                }`}
+                              >
+                                <span>{badge.label}</span>
+                                {badge.price !== undefined && (
+                                  <span className="font-mono text-[10px] opacity-80">({formatBRL(badge.price)})</span>
+                                )}
+                              </span>
+                            ))}
+                          </div>
+                          <div className="flex items-center justify-between text-[11px] text-mecura-silver bg-white/[0.03] rounded-lg px-2.5 py-1.5">
+                            <span>Valor pago pelo paciente</span>
+                            <span className="font-mono font-bold text-mecura-neon">{formatBRL(resolved.paidAmount)}</span>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   <div className="flex justify-between items-center border-b border-mecura-elevated/40 pb-2.5">
@@ -11917,6 +12022,99 @@ Priorize opções GreenBudzCBD (Calm Vibe Oil 6000mg, Full Balance Oil 3000mg, D
           return handleDirectEmitProgrammedPDF(profile, targetPatient || programmedTargetPatient || currentPatient);
         }}
       />
+
+      {/* Modal para visualizar/editar Serviços Contratados pelo Paciente */}
+      {serviceEditorPatient && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setServiceEditorPatient(null)}
+        >
+          <div
+            className="w-full max-w-lg bg-[#12121A] border border-white/10 rounded-3xl p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-white">Serviços Contratados pelo Paciente</h3>
+                <p className="text-xs text-mecura-silver mt-0.5">
+                  {serviceEditorPatient.patientName || serviceEditorPatient.name || 'Paciente'} — marque os serviços adquiridos
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setServiceEditorPatient(null)}
+                className="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-mecura-silver hover:text-white flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {INDIVIDUAL_SERVICES.map((srv) => {
+                const checked = serviceEditorIds.includes(srv.id);
+                const effPrice = getEffectiveServicePrice(srv.id, checked ? serviceEditorIds : [...serviceEditorIds, srv.id]);
+                return (
+                  <button
+                    key={srv.id}
+                    type="button"
+                    onClick={() => handleToggleEditorService(srv.id)}
+                    className={`w-full text-left p-3 rounded-xl border transition-all flex items-center justify-between gap-3 cursor-pointer ${
+                      checked
+                        ? 'bg-mecura-neon/10 border-mecura-neon/50 text-white'
+                        : 'bg-[#0A0A0F] border-white/10 text-mecura-silver hover:border-white/25'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
+                          checked
+                            ? 'bg-mecura-neon border-mecura-neon text-black'
+                            : 'border-white/25 bg-transparent'
+                        }`}
+                      >
+                        {checked && <CheckCircle className="w-3.5 h-3.5" />}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-white truncate">{srv.name}</div>
+                        <div className="text-[11px] text-mecura-silver truncate">{srv.categoryLabel} • {srv.professionalName}</div>
+                      </div>
+                    </div>
+                    <span className="font-mono text-xs font-bold text-mecura-neon shrink-0">
+                      {formatBRL(effPrice)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between pt-2 border-t border-white/10">
+              <div className="text-xs text-mecura-silver">
+                Total selecionado:{' '}
+                <strong className="font-mono text-sm text-mecura-neon">
+                  {formatBRL(calculateServicesTotal(serviceEditorIds))}
+                </strong>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setServiceEditorPatient(null)}
+                  className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-semibold text-mecura-silver cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={serviceEditorIds.length === 0 || isSavingServices}
+                  onClick={handleSaveEditedServices}
+                  className="px-4 py-2 rounded-xl bg-mecura-neon hover:bg-mecura-neon/90 disabled:opacity-50 text-black text-xs font-bold cursor-pointer"
+                >
+                  {isSavingServices ? 'Salvando...' : 'Salvar Serviços'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Action Toast Feedback Banner */}
       {actionToastMessage && (

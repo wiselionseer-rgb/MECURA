@@ -533,11 +533,19 @@ function startServer() {
         phone: existingPhone,
         cpf: existingCpf,
         birthDate: existingBirthDate,
-        answers: existingAnswers,
+        answers: {
+          ...(existingAnswers || {}),
+          ...(selectedServiceIds.length > 0 ? { selectedServiceIds } : {}),
+          ...(typeLabel ? { servicesSummary: typeLabel } : {})
+        },
         tier: isPrem ? 'Premium' : 'basic',
         isPremium: isPrem,
         plan: resolvedPlan,
         selectedOffer: resolvedPlan,
+        ...(selectedServiceIds.length > 0 ? { selectedServiceIds } : {}),
+        servicesSummary: typeLabel,
+        paidAmount: grossValue,
+        lastPaymentAmount: grossValue,
         queueType: resolvedQueueType,
         allowDualChat: allowDualChat,
         joinedAt: payment.date_approved || new Date().toISOString(),
@@ -547,12 +555,12 @@ function startServer() {
         hasPaid: true,
         isPaid: true,
         hasUnread: true,
-        lastMessageText: resolvedQueueType === 'psychologist' ? 'Aguardando atendimento psicológico' : (allowDualChat ? 'Plano Completo 360° (Médico + Psicólogo) — Aguardando atendimento' : 'Paciente aguardando atendimento médico'),
+        lastMessageText: resolvedQueueType === 'psychologist' ? 'Aguardando atendimento psicológico' : (allowDualChat ? `${typeLabel} — Aguardando atendimento` : `${typeLabel} — Aguardando atendimento médico`),
         lastMessageAt: new Date().toISOString()
       };
 
       await setDoc(queueDocRef, queuePayload, { merge: true });
-      console.log(`[PAYMENT APPROVED] Paciente ${resolvedPatientName} (${targetPatientId}) colocado na fila de espera com plano ${resolvedPlan}!`);
+      console.log(`[PAYMENT APPROVED] Paciente ${resolvedPatientName} (${targetPatientId}) colocado na fila de espera com plano ${resolvedPlan} (${typeLabel} - R$ ${grossValue.toFixed(2)})!`);
 
       // Atualizar o documento do usuário
       await setDoc(doc(db, "users", targetPatientId), {
@@ -563,6 +571,10 @@ function startServer() {
         isPremium: isPrem,
         plan: resolvedPlan,
         selectedOffer: resolvedPlan,
+        ...(selectedServiceIds.length > 0 ? { selectedServiceIds } : {}),
+        servicesSummary: typeLabel,
+        paidAmount: grossValue,
+        lastPaymentAmount: grossValue,
         queueType: resolvedQueueType,
         allowDualChat: allowDualChat,
         tier: isPrem ? 'Premium' : 'basic',
@@ -667,8 +679,8 @@ function startServer() {
             webpush.sendNotification(
               uData.pushSubscription, 
               JSON.stringify({ 
-                title: isPrem ? '👑 Novo Paciente VIP na Fila' : '🔔 Novo Paciente na Fila', 
-                body: `${resolvedPatientName} realizou o pagamento (${isPrem ? 'R$ 249,90' : 'R$ 49,90'}) e está aguardando atendimento.`, 
+                title: isPrem ? '👑 Novo Paciente na Fila' : '🔔 Novo Paciente na Fila', 
+                body: `${resolvedPatientName} pagou ${typeLabel} (R$ ${grossValue.toFixed(2).replace('.', ',')}) e está aguardando atendimento.`, 
                 url: '/doctor' 
               }), 
               { urgency: 'high', TTL: 86400 }
@@ -912,6 +924,16 @@ function startServer() {
         ...(patient.answers || {})
       };
 
+      const resolvedServiceIds = Array.isArray(patient.selectedServiceIds) && patient.selectedServiceIds.length > 0
+        ? patient.selectedServiceIds
+        : (Array.isArray(existingUserDocData?.selectedServiceIds) && existingUserDocData.selectedServiceIds.length > 0
+            ? existingUserDocData.selectedServiceIds
+            : undefined);
+      const resolvedServicesSummary =
+        patient.servicesSummary || existingUserDocData?.servicesSummary || mergedAnswers?.servicesSummary || undefined;
+      const resolvedPaidAmount =
+        Number(patient.paidAmount || patient.lastPaymentAmount || existingUserDocData?.paidAmount || existingUserDocData?.lastPaymentAmount || 0) || undefined;
+
       const cleanPatient = {
         id: patient.id,
         patientName: finalPatientName,
@@ -925,6 +947,10 @@ function startServer() {
         plan: finalCleanPlan,
         queueType: finalQueueType,
         selectedOffer: finalCleanPlan,
+        ...(resolvedServiceIds ? { selectedServiceIds: resolvedServiceIds } : {}),
+        ...(Array.isArray(patient.selectedServices) ? { selectedServices: patient.selectedServices } : {}),
+        ...(resolvedServicesSummary ? { servicesSummary: resolvedServicesSummary } : {}),
+        ...(resolvedPaidAmount ? { paidAmount: resolvedPaidAmount, lastPaymentAmount: resolvedPaidAmount } : {}),
         status: (patient.status === 'in-consultation' ? 'in-consultation' : 'waiting'),
         joinedAt: patient.joinedAt || new Date().toISOString(),
         hasUnread: patient.hasUnread !== undefined ? patient.hasUnread : true,
@@ -1024,7 +1050,26 @@ function startServer() {
   // ROTA: Atualizar status do paciente na fila
   app.post("/api/queue/update-status", async (req, res) => {
     try {
-      const { patientId, status, hasUnread, queueType, plan, selectedOffer, isPremium, pagamento_premium, tier, answers } = req.body;
+      const {
+        patientId: rawPatientId,
+        id: altId,
+        status,
+        hasUnread,
+        queueType,
+        allowDualChat,
+        plan,
+        selectedOffer,
+        isPremium,
+        pagamento_premium,
+        tier,
+        selectedServiceIds,
+        selectedServices,
+        servicesSummary,
+        paidAmount,
+        lastPaymentAmount,
+        answers
+      } = req.body;
+      const patientId = rawPatientId || altId;
       if (!patientId) return res.status(400).json({ error: "Missing patientId" });
 
       const nowIso = new Date().toISOString();
@@ -1038,11 +1083,17 @@ function startServer() {
         }
         if (hasUnread !== undefined) currentQueue[idx].hasUnread = hasUnread;
         if (queueType) currentQueue[idx].queueType = queueType;
+        if (allowDualChat !== undefined) currentQueue[idx].allowDualChat = allowDualChat;
         if (plan) currentQueue[idx].plan = plan;
         if (selectedOffer) currentQueue[idx].selectedOffer = selectedOffer;
         if (isPremium !== undefined) currentQueue[idx].isPremium = isPremium;
         if (pagamento_premium !== undefined) currentQueue[idx].pagamento_premium = pagamento_premium;
         if (tier) currentQueue[idx].tier = tier;
+        if (Array.isArray(selectedServiceIds)) currentQueue[idx].selectedServiceIds = selectedServiceIds;
+        if (Array.isArray(selectedServices)) currentQueue[idx].selectedServices = selectedServices;
+        if (servicesSummary !== undefined) currentQueue[idx].servicesSummary = servicesSummary;
+        if (paidAmount !== undefined) currentQueue[idx].paidAmount = Number(paidAmount);
+        if (lastPaymentAmount !== undefined) currentQueue[idx].lastPaymentAmount = Number(lastPaymentAmount);
         if (answers && typeof answers === 'object') {
           currentQueue[idx].answers = {
             ...(currentQueue[idx].answers || {}),
@@ -1063,11 +1114,17 @@ function startServer() {
       }
       if (hasUnread !== undefined) updateData.hasUnread = hasUnread;
       if (queueType) updateData.queueType = queueType;
+      if (allowDualChat !== undefined) updateData.allowDualChat = allowDualChat;
       if (plan) updateData.plan = plan;
       if (selectedOffer) updateData.selectedOffer = selectedOffer;
       if (isPremium !== undefined) updateData.isPremium = isPremium;
       if (pagamento_premium !== undefined) updateData.pagamento_premium = pagamento_premium;
       if (tier) updateData.tier = tier;
+      if (Array.isArray(selectedServiceIds)) updateData.selectedServiceIds = selectedServiceIds;
+      if (Array.isArray(selectedServices)) updateData.selectedServices = selectedServices;
+      if (servicesSummary !== undefined) updateData.servicesSummary = servicesSummary;
+      if (paidAmount !== undefined) updateData.paidAmount = Number(paidAmount);
+      if (lastPaymentAmount !== undefined) updateData.lastPaymentAmount = Number(lastPaymentAmount);
       if (answers && typeof answers === 'object') updateData.answers = answers;
 
       Promise.race([
@@ -1084,6 +1141,18 @@ function startServer() {
         userUpdateData.consultationStatus = status;
         userUpdateData.consultationActive = status === 'in-consultation';
       }
+      if (plan) userUpdateData.plan = plan;
+      if (selectedOffer) userUpdateData.selectedOffer = selectedOffer;
+      if (isPremium !== undefined) userUpdateData.isPremium = isPremium;
+      if (pagamento_premium !== undefined) userUpdateData.pagamento_premium = pagamento_premium;
+      if (tier) userUpdateData.tier = tier;
+      if (queueType) userUpdateData.queueType = queueType;
+      if (allowDualChat !== undefined) userUpdateData.allowDualChat = allowDualChat;
+      if (Array.isArray(selectedServiceIds)) userUpdateData.selectedServiceIds = selectedServiceIds;
+      if (Array.isArray(selectedServices)) userUpdateData.selectedServices = selectedServices;
+      if (servicesSummary !== undefined) userUpdateData.servicesSummary = servicesSummary;
+      if (paidAmount !== undefined) userUpdateData.paidAmount = Number(paidAmount);
+      if (lastPaymentAmount !== undefined) userUpdateData.lastPaymentAmount = Number(lastPaymentAmount);
       if (answers && typeof answers === 'object') {
         userUpdateData.answers = answers;
       }

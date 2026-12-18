@@ -857,6 +857,14 @@ export const useStore = create<AppState>((set, get) => ({
           tier: isPremium ? 'Premium' : 'basic',
           queueType: resolvedQueueType,
           allowDualChat,
+          ...(Array.isArray((newPatient as any).selectedServiceIds) && (newPatient as any).selectedServiceIds.length > 0
+            ? { selectedServiceIds: (newPatient as any).selectedServiceIds }
+            : {}),
+          ...(Array.isArray((newPatient as any).selectedServices) && (newPatient as any).selectedServices.length > 0
+            ? { selectedServices: (newPatient as any).selectedServices }
+            : {}),
+          ...((newPatient as any).servicesSummary ? { servicesSummary: (newPatient as any).servicesSummary } : {}),
+          ...((newPatient as any).paidAmount ? { paidAmount: Number((newPatient as any).paidAmount), lastPaymentAmount: Number((newPatient as any).paidAmount) } : {}),
           lastUpdated: new Date().toISOString()
         };
 

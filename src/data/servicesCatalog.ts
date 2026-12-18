@@ -516,3 +516,239 @@ export function resolvePlanFromSelectedServices(ids: string[]): {
 export function formatBRL(value: number): string {
   return `R$ ${Number(value || 0).toFixed(2).replace('.', ',')}`;
 }
+
+export type ServiceBadgeTone = 'neon' | 'amber' | 'blue' | 'purple' | 'emerald' | 'cyan';
+
+export interface PatientServiceBadge {
+  id: string;
+  label: string;
+  shortLabel: string;
+  price?: number;
+  tone: ServiceBadgeTone;
+}
+
+export interface ResolvedPatientServicesDisplay {
+  serviceIds: ServiceId[];
+  services: IndividualServiceItem[];
+  badges: PatientServiceBadge[];
+  summaryLabel: string;
+  paidAmount: number;
+  hasExplicitPaidAmount: boolean;
+  isAdvancedOrMulti: boolean;
+  legacyPlan: 'basic' | 'premium' | 'complete' | 'psychologist';
+}
+
+const SERVICE_SHORT_BADGE_MAP: Record<ServiceId, { shortLabel: string; tone: ServiceBadgeTone }> = {
+  consulta_essencial: { shortLabel: 'Consulta Inicial', tone: 'neon' },
+  consulta_evolutivo: { shortLabel: 'Consulta + Evolutivo', tone: 'amber' },
+  consulta_psicomotor: { shortLabel: 'Laudo Psicomotor', tone: 'blue' },
+  psicologo_acompanhamento: { shortLabel: 'Psicólogo + Laudo', tone: 'purple' },
+  laudo_agronomico: { shortLabel: 'Laudo Agronômico', tone: 'emerald' },
+  farmaceutico_acompanhamento: { shortLabel: 'Farmacêutico', tone: 'cyan' },
+  farmaceutico_laudo_tecnico: { shortLabel: 'Laudo Farmacêutico', tone: 'cyan' }
+};
+
+function inferServiceIdsFromTextAndAmount(text: string, amount: number | null): ServiceId[] {
+  const lower = (text || '').trim().toLowerCase();
+  const ids: ServiceId[] = [];
+
+  if (lower) {
+    const hasEvolutivo = lower.includes('evolutivo');
+    const hasPsicomotor = lower.includes('psicomotor');
+    const hasEssencial =
+      lower.includes('consulta médica inicial') ||
+      lower.includes('consulta medica inicial') ||
+      (lower.includes('laudo inicial') && !hasEvolutivo);
+    const hasPsych =
+      lower.includes('psicólogo') ||
+      lower.includes('psicologo') ||
+      lower.includes('psicologia') ||
+      lower.includes('marco antônio') ||
+      lower.includes('marco antonio');
+    const hasAgron =
+      lower.includes('agronômico') ||
+      lower.includes('agronomico') ||
+      lower.includes('agronomia') ||
+      lower.includes('crea');
+    const hasPharmQuant =
+      lower.includes('quantitativo') ||
+      (lower.includes('laudo técnico') && lower.includes('farmac')) ||
+      (lower.includes('laudo tecnico') && lower.includes('farmac'));
+    const hasPharmFollow =
+      !hasPharmQuant &&
+      (lower.includes('farmacêutico') || lower.includes('farmaceutico') || lower.includes('farmácia') || lower.includes('farmacia'));
+
+    if (hasEssencial) ids.push('consulta_essencial');
+    if (hasEvolutivo) ids.push('consulta_evolutivo');
+    if (hasPsicomotor) ids.push('consulta_psicomotor');
+    if (hasPsych) ids.push('psicologo_acompanhamento');
+    if (hasAgron) ids.push('laudo_agronomico');
+    if (hasPharmQuant) ids.push('farmaceutico_laudo_tecnico');
+    if (hasPharmFollow) ids.push('farmaceutico_acompanhamento');
+  }
+
+  if (ids.length > 0) return ids;
+
+  // Fallback exato por valor pago dos novos planos individuais quando selectedServiceIds ainda não foi salvo
+  if (amount !== null && amount > 0) {
+    if (Math.abs(amount - 100) <= 1.5) return ['consulta_evolutivo'];
+    if (Math.abs(amount - 180) <= 1.5) return ['consulta_evolutivo', 'consulta_psicomotor'];
+    if (Math.abs(amount - 120) <= 1.5) return ['consulta_psicomotor'];
+    if (Math.abs(amount - 170) <= 1.5) return ['laudo_agronomico'];
+    if (Math.abs(amount - 150) <= 1.5) return ['psicologo_acompanhamento'];
+    if (Math.abs(amount - 165) <= 1.5) return ['farmaceutico_acompanhamento'];
+    if (Math.abs(amount - 350) <= 1.5) return ['farmaceutico_laudo_tecnico'];
+    if (Math.abs(amount - 49.9) <= 1.5) return ['consulta_essencial'];
+  }
+
+  return [];
+}
+
+function extractValidServiceIds(source: any): ServiceId[] {
+  if (!source) return [];
+  const raw = Array.isArray(source)
+    ? source
+    : typeof source === 'string' && source.trim()
+      ? source.split(',').map((s) => s.trim())
+      : [];
+  const valid = raw.filter((id): id is ServiceId => Boolean(SERVICE_BY_ID[id as ServiceId]));
+  return Array.from(new Set(valid));
+}
+
+export function resolvePatientServicesDisplay(
+  record: any,
+  matchedPayment?: any,
+  queueItem?: any
+): ResolvedPatientServicesDisplay {
+  const validPlans = ['basic', 'premium', 'complete', 'psychologist'] as const;
+  const rawPlan =
+    (queueItem?.plan && validPlans.includes(queueItem.plan) ? queueItem.plan : null) ||
+    (record?.plan && validPlans.includes(record.plan) ? record.plan : null) ||
+    (record?.selectedOffer && validPlans.includes(record.selectedOffer) ? record.selectedOffer : null) ||
+    (matchedPayment?.plan && validPlans.includes(matchedPayment.plan) ? matchedPayment.plan : null) ||
+    (record?.answers?.plan && validPlans.includes(record.answers.plan) ? record.answers.plan : null) ||
+    (record?.answers?.selectedOffer && validPlans.includes(record.answers.selectedOffer) ? record.answers.selectedOffer : null);
+
+  const isLegacyPrem = Boolean(
+    rawPlan === 'premium' ||
+    rawPlan === 'complete' ||
+    record?.isPremium ||
+    record?.pagamento_premium ||
+    record?.tier === 'Premium' ||
+    record?.answers?.isPremium ||
+    queueItem?.isPremium ||
+    matchedPayment?.isPremium
+  );
+
+  const legacyPlan: 'basic' | 'premium' | 'complete' | 'psychologist' =
+    (rawPlan as 'basic' | 'premium' | 'complete' | 'psychologist' | null) ||
+    (isLegacyPrem ? 'premium' : 'basic');
+
+  // Valor real pago (se existir em payment, queue ou user)
+  const rawPaidCandidates = [
+    matchedPayment?.grossValue,
+    record?.paidAmount,
+    record?.lastPaymentAmount,
+    queueItem?.paidAmount,
+    queueItem?.lastPaymentAmount,
+    matchedPayment?.value
+  ];
+  let explicitPaidAmount: number | null = null;
+  for (const cand of rawPaidCandidates) {
+    const n = Number(cand);
+    if (!isNaN(n) && n > 0) {
+      explicitPaidAmount = Math.round(n * 100) / 100;
+      break;
+    }
+  }
+
+  // 1. Tenta obter selectedServiceIds explícitos de qualquer fonte
+  const explicitIds =
+    extractValidServiceIds(record?.selectedServiceIds).length > 0
+      ? extractValidServiceIds(record?.selectedServiceIds)
+      : extractValidServiceIds(queueItem?.selectedServiceIds).length > 0
+        ? extractValidServiceIds(queueItem?.selectedServiceIds)
+        : extractValidServiceIds(matchedPayment?.selectedServiceIds).length > 0
+          ? extractValidServiceIds(matchedPayment?.selectedServiceIds)
+          : extractValidServiceIds(record?.answers?.selectedServiceIds).length > 0
+            ? extractValidServiceIds(record?.answers?.selectedServiceIds)
+            : extractValidServiceIds(queueItem?.answers?.selectedServiceIds);
+
+  const summaryText = String(
+    record?.servicesSummary ||
+    queueItem?.servicesSummary ||
+    record?.answers?.servicesSummary ||
+    queueItem?.answers?.servicesSummary ||
+    matchedPayment?.servicesSummary ||
+    matchedPayment?.type ||
+    ''
+  ).trim();
+
+  const resolvedIds =
+    explicitIds.length > 0
+      ? explicitIds
+      : inferServiceIdsFromTextAndAmount(summaryText, explicitPaidAmount);
+
+  const services = getServicesByIds(resolvedIds);
+
+  if (services.length > 0) {
+    const catalogTotal = calculateServicesTotal(resolvedIds);
+    const paidAmount = explicitPaidAmount ?? catalogTotal;
+    const badges: PatientServiceBadge[] = services.map((srv) => {
+      const meta = SERVICE_SHORT_BADGE_MAP[srv.id];
+      return {
+        id: srv.id,
+        label: srv.name,
+        shortLabel: meta.shortLabel,
+        price: getEffectiveServicePrice(srv.id, resolvedIds),
+        tone: meta.tone
+      };
+    });
+    const isAdvancedOrMulti =
+      services.length > 1 ||
+      services.some((s) => s.id !== 'consulta_essencial');
+
+    return {
+      serviceIds: resolvedIds,
+      services,
+      badges,
+      summaryLabel: formatServicesSummary(resolvedIds, 180),
+      paidAmount,
+      hasExplicitPaidAmount: explicitPaidAmount !== null,
+      isAdvancedOrMulti,
+      legacyPlan
+    };
+  }
+
+  // Fallback legado (clientes antigos antes do catálogo individual)
+  const fallbackAmount =
+    explicitPaidAmount ??
+    (legacyPlan === 'complete'
+      ? 399.9
+      : legacyPlan === 'psychologist'
+        ? 150.0
+        : legacyPlan === 'premium'
+          ? 249.9
+          : 49.9);
+
+  const legacyBadge: PatientServiceBadge =
+    legacyPlan === 'complete'
+      ? { id: 'legacy_complete', label: 'Plano Completo 360° (Médico + Psicólogo)', shortLabel: 'Completo 360°', price: fallbackAmount, tone: 'amber' }
+      : legacyPlan === 'premium'
+        ? { id: 'legacy_premium', label: 'VIP Premium', shortLabel: 'VIP Premium', price: fallbackAmount, tone: 'amber' }
+        : legacyPlan === 'psychologist'
+          ? { id: 'legacy_psychologist', label: 'Psicólogo + Laudo', shortLabel: 'Psicólogo', price: fallbackAmount, tone: 'purple' }
+          : { id: 'legacy_basic', label: 'Consulta Médica Inicial', shortLabel: 'Consulta Inicial', price: fallbackAmount, tone: 'neon' };
+
+  return {
+    serviceIds: [],
+    services: [],
+    badges: [legacyBadge],
+    summaryLabel: summaryText || legacyBadge.label,
+    paidAmount: fallbackAmount,
+    hasExplicitPaidAmount: explicitPaidAmount !== null,
+    isAdvancedOrMulti: legacyPlan === 'premium' || legacyPlan === 'complete',
+    legacyPlan
+  };
+}
+
