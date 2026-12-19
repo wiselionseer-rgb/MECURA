@@ -9,6 +9,7 @@ import { calculateAffiliateCommission } from '../utils/commissionCalculator';
 import { fetchApi } from '../utils/apiClient';
 import {
   INDIVIDUAL_SERVICES,
+  MEDICAL_CONSULTATION_IDS,
   SERVICE_CATEGORIES,
   ServiceCategory,
   ServiceId,
@@ -17,7 +18,9 @@ import {
   formatBRL,
   formatServicesSummary,
   getServicesByIds,
-  resolvePlanFromSelectedServices
+  normalizeSelectedServices,
+  resolvePlanFromSelectedServices,
+  toggleServiceSelection
 } from '../data/servicesCatalog';
 import {
   ChevronLeft,
@@ -107,7 +110,8 @@ function readInitialSelectedServices(selectedOffer: string | null): ServiceId[] 
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
           const valid = parsed.filter((id): id is ServiceId => typeof id === 'string' && VALID_SERVICE_IDS.has(id));
-          if (valid.length > 0) return valid;
+          const normalized = normalizeSelectedServices(valid);
+          if (normalized.length > 0) return normalized;
         }
       }
     } catch {
@@ -194,9 +198,7 @@ export function CheckoutScreen() {
   };
 
   const toggleService = (id: ServiceId) => {
-    setSelectedServiceIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
+    setSelectedServiceIds((prev) => toggleServiceSelection(prev, id));
   };
 
   const togglePsicomotorAddon = (e: React.MouseEvent) => {
@@ -206,7 +208,7 @@ export function CheckoutScreen() {
       if (hasPsico) {
         return prev.filter((item) => item !== 'consulta_psicomotor');
       }
-      const next = new Set<ServiceId>(prev);
+      const next = new Set<ServiceId>(prev.filter((item) => item !== 'consulta_essencial'));
       next.add('consulta_evolutivo');
       next.add('consulta_psicomotor');
       return Array.from(next);
@@ -1169,12 +1171,13 @@ export function CheckoutScreen() {
                   const isSelected = selectedServiceIds.includes(service.id);
                   const isExpanded = Boolean(expandedServiceIds[service.id]);
                   const hasPsicomotorSelected = selectedServiceIds.includes('consulta_psicomotor');
+                  const isExclusiveConsultation = MEDICAL_CONSULTATION_IDS.includes(service.id);
                   const accent = CATEGORY_ACCENT[service.category];
                   return (
                     <div
                       key={service.id}
                       onClick={() => toggleService(service.id)}
-                      role="checkbox"
+                      role={isExclusiveConsultation ? 'radio' : 'checkbox'}
                       aria-checked={isSelected}
                       tabIndex={0}
                       onKeyDown={(e) => {
@@ -1190,25 +1193,39 @@ export function CheckoutScreen() {
                       }`}
                     >
                       <div className="flex items-start gap-3.5">
-                        {/* Checkbox Circle */}
+                        {/* Selection Indicator (Radio for mutually exclusive consultations, Checkbox for optional services) */}
                         <div
-                          className={`mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-all ${
+                          className={`mt-0.5 w-6 h-6 border-2 flex items-center justify-center shrink-0 transition-all ${
+                            isExclusiveConsultation ? 'rounded-full' : 'rounded-lg'
+                          } ${
                             isSelected ? accent.checkBg : 'border-white/25 bg-black/50'
                           }`}
                         >
-                          {isSelected && <Check className="w-4 h-4 stroke-[3]" />}
+                          {isSelected &&
+                            (isExclusiveConsultation ? (
+                              <span className="w-2.5 h-2.5 rounded-full bg-black" />
+                            ) : (
+                              <Check className="w-4 h-4 stroke-[3]" />
+                            ))}
                         </div>
 
                         <div className="flex-1 min-w-0">
                           {/* Top Row: Category Badge & Price */}
                           <div className="flex items-start justify-between gap-3 mb-2">
                             <div className="min-w-0">
-                              <span
-                                className={`inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md border mb-1.5 ${accent.badge}`}
-                              >
-                                {CATEGORY_ICON[service.category]}
-                                <span>{service.categoryLabel}</span>
-                              </span>
+                              <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
+                                <span
+                                  className={`inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-md border ${accent.badge}`}
+                                >
+                                  {CATEGORY_ICON[service.category]}
+                                  <span>{service.categoryLabel}</span>
+                                </span>
+                                {isExclusiveConsultation && (
+                                  <span className="text-[9.5px] font-bold px-2 py-0.5 rounded-md bg-white/[0.06] text-white/75 border border-white/10">
+                                    Escolha 1 consulta (R$ 49,90 ou R$ 100)
+                                  </span>
+                                )}
+                              </div>
                               <h3 className="text-[15px] sm:text-base font-bold text-white leading-snug">
                                 {service.name}
                               </h3>
@@ -1324,8 +1341,8 @@ export function CheckoutScreen() {
                                   <Info className={`w-3.5 h-3.5 shrink-0 ${accent.text}`} />
                                   <span>
                                     {isExpanded
-                                      ? 'Ocultar informações complementares'
-                                      : 'Ver todas as informações complementares'}
+                                      ? 'Ocultar critérios e detalhes completos'
+                                      : 'Ver critérios e detalhes completos'}
                                   </span>
                                 </span>
                                 <ChevronDown

@@ -87,12 +87,14 @@ export const INDIVIDUAL_SERVICES: IndividualServiceItem[] = [
     categoryLabel: 'Medicina',
     name: 'Consulta Médica Inicial',
     shortName: 'Consulta + Receitas + Laudo Inicial',
-    subtitle: 'Receita Nacional e Importada, Laudo Inicial e Orientação ANVISA',
+    subtitle: 'Acompanhamento de 30 dias · Receita Nacional e Importada + Laudo Inicial',
     description:
-      'Avaliação médica individual por telemedicina com anamnese completa do histórico clínico do paciente. Havendo indicação médica, inclui emissão de receita nacional, receita importada ICP-Brasil, laudo médico inicial circunstanciado e orientação para o processo de liberação na ANVISA.',
+      'Avaliação médica individual por telemedicina com acompanhamento médico de 30 dias. Havendo indicação clínica, inclui emissão de Receita Nacional (associações brasileiras), Receita Importada ICP-Brasil (EUA/ANVISA), Laudo Médico Inicial circunstanciado e orientação para liberação na ANVISA — podendo adicionar livremente qualquer outro serviço.',
     price: 49.9,
-    priceNote: 'Valor individual',
-    badges: ['Receita Nac. + Imp.', 'Laudo Inicial', 'Liberação ANVISA'],
+    priceNote: 'Modalidade Inicial',
+    badges: ['Acompanhamento 30 dias', 'Receita Nac. + Imp.', 'Laudo Inicial', 'Liberação ANVISA'],
+    returnPolicy:
+      'Inclui acompanhamento médico por 30 dias após a consulta, com liberdade para adicionar outros serviços opcionais. Critério: não contempla retorno para Laudo Evolutivo (disponível na Consulta de R$ 100,00). Escolha apenas 1 modalidade de consulta.',
     professionalName: 'Dr. Guilherme Taveira Dias',
     professionalRole: 'Médico — Clínico Geral',
     councilRegistration: 'CRM/MT 17259',
@@ -100,25 +102,26 @@ export const INDIVIDUAL_SERVICES: IndividualServiceItem[] = [
     avatarImgClass: 'object-cover object-top scale-105',
     avatarBgClass: 'bg-[#050806]',
     highlights: [
-      'Teleconsulta médica individualizada com análise completa da anamnese',
-      'Receita Nacional (Associações) e Importada (EUA) ICP-Brasil (se indicadas)',
-      'Laudo médico inicial circunstanciado com assinatura digital (se indicado)',
-      'Orientação e suporte passo a passo para solicitação de liberação na ANVISA'
+      'Teleconsulta médica individualizada com acompanhamento de 30 dias',
+      'Receita Nacional (Associações) e Importada (ANVISA) ICP-Brasil (se indicadas)',
+      'Laudo Médico Inicial circunstanciado com assinatura digital (se indicado)',
+      'Orientação para liberação ANVISA + possibilidade de adicionar outros serviços'
     ],
     complementarySections: [
       {
-        title: 'Documentação & Assinatura Digital',
+        title: 'Critérios & O que está incluso (R$ 49,90)',
         items: [
-          'Receita digital assinada com certificado ICP-Brasil, válida em todo o território nacional e para importação (RDC 660/2022).',
-          'Laudo médico inicial detalhando histórico clínico, hipóteses diagnósticas e fundamentação terapêutica (quando indicado).',
-          'Acesso imediato aos documentos em PDF diretamente no painel do paciente após a consulta.'
+          'Acompanhamento médico por 30 dias a partir da consulta para dúvidas iniciais de adaptação.',
+          'Emissão de Receita Nacional e Receita Importada assinadas digitalmente com certificado ICP-Brasil (RDC 660/2022), conforme avaliação clínica.',
+          'Emissão do Laudo Médico Inicial detalhando histórico clínico, hipóteses diagnósticas e fundamentação terapêutica (quando indicado).',
+          'Você pode contratar apenas esta consulta ou somar outros serviços (Psicomotor, Psicólogo, Agronômico ou Farmacêutico). Não precisa marcar junto com a consulta de R$ 100,00.'
         ]
       },
       {
         title: 'Liberação ANVISA & Suporte Pós-Consulta',
         items: [
-          'Orientação completa para cadastro e autorização excepcional de importação no portal Gov.br / ANVISA.',
-          'Liberação da aba Farmácia no aplicativo com os itens prescritos e contato direto com nosso Farmacêutico Clínico.'
+          'Orientação passo a passo para cadastro e autorização excepcional de importação no portal Gov.br / ANVISA.',
+          'Acesso imediato aos documentos em PDF no painel do paciente e liberação da aba Farmácia no aplicativo.'
         ]
       }
     ],
@@ -132,14 +135,14 @@ export const INDIVIDUAL_SERVICES: IndividualServiceItem[] = [
     categoryLabel: 'Medicina',
     name: 'Consulta Médica + Laudo Evolutivo',
     shortName: 'Consulta + Receitas + Laudo Inicial/Evolutivo + Retorno',
-    subtitle: 'Receita Nacional e Importada, Laudo Inicial, Laudo Evolutivo, ANVISA e Retorno',
+    subtitle: 'Receita Nac. e Imp. + Laudo Inicial + Retorno (30, 45 ou 90 dias) com Laudo Evolutivo',
     description:
-      'Teleconsulta médica completa voltada para início ou continuidade estruturada do cuidado, contemplando avaliação aprofundada, retorno médico de acompanhamento, emissão de receita nacional e internacional/importada, laudo inicial, laudo evolutivo e suporte para liberação na ANVISA mediante indicação clínica.',
+      'Teleconsulta médica completa que já inclui tudo da Consulta Inicial (Receita Nacional e Importada ICP-Brasil, Laudo Médico Inicial e suporte ANVISA), acrescida de retorno médico programado em 30, 45 ou 90 dias para reavaliação e emissão do Laudo Médico Evolutivo mediante indicação clínica.',
     price: 100.0,
-    priceNote: 'Valor individual',
-    badges: ['Retorno Incluso', 'Receita Nac. + Imp.', 'Laudo Evolutivo', 'Liberação ANVISA'],
+    priceNote: 'Modalidade Completa',
+    badges: ['Retorno 30, 45 ou 90 dias', 'Laudo Inicial + Evolutivo', 'Receita Nac. + Imp.', 'Liberação ANVISA'],
     returnPolicy:
-      'Inclui Retorno Médico de acompanhamento para revisão da resposta terapêutica, ajustes posológicos e atualização documental (conforme avaliação clínica).',
+      'Inclui retorno médico programado com 30, 45 ou 90 dias (conforme critério clínico) com emissão do Laudo Médico Evolutivo. Critério: já substitui a consulta de R$ 49,90 — basta selecionar esta opção.',
     professionalName: 'Dr. Guilherme Taveira Dias',
     professionalRole: 'Médico — Clínico Geral',
     councilRegistration: 'CRM/MT 17259',
@@ -147,26 +150,25 @@ export const INDIVIDUAL_SERVICES: IndividualServiceItem[] = [
     avatarImgClass: 'object-cover object-top scale-105',
     avatarBgClass: 'bg-[#050806]',
     highlights: [
-      'Teleconsulta médica individualizada + Retorno médico de acompanhamento incluso',
-      'Receita Nacional e Importada / Internacional ICP-Brasil (se indicadas)',
-      'Laudo inicial e Laudo evolutivo circunstanciado (se indicados)',
-      'Suporte completo para solicitação e liberação da ANVISA (RDC 660/2022)'
+      'Receita Nacional (Associações) e Importada (ANVISA) ICP-Brasil (se indicadas)',
+      'Laudo Médico Inicial já na primeira etapa do atendimento (se indicado)',
+      'Retorno médico incluso em 30, 45 ou 90 dias para ajustes e acompanhamento',
+      'Laudo Médico Evolutivo circunstanciado emitido no retorno (se indicado)'
     ],
     complementarySections: [
       {
-        title: 'O que contempla o Laudo Evolutivo',
+        title: 'Critérios do Retorno (30, 45 ou 90 dias) & Laudo Evolutivo',
         items: [
-          'Relatório médico longitudinal descrevendo histórico prévio, evolução clínica, resposta aos protocolos e justificativa técnica (se indicado).',
-          'Emissão conjunta do Laudo Inicial + Laudo Evolutivo em PDF oficial com validação digital ICP-Brasil.',
-          'Receita nacional (associações brasileiras) e receita importada/internacional no mesmo atendimento, quando clinicamente indicadas.'
+          'Já contempla 100% da Consulta Inicial (R$ 49,90) — não é necessário contratar as duas modalidades juntas.',
+          'Retorno médico incluso com prazo de 30, 45 ou 90 dias (definido conforme critério clínico e adaptação do paciente) para revisão de resposta terapêutica e ajustes posológicos.',
+          'Emissão do Laudo Médico Inicial + Laudo Médico Evolutivo longitudinal em PDF oficial com assinatura digital ICP-Brasil, documentando evolução clínica e continuidade terapêutica.'
         ]
       },
       {
-        title: 'Retorno Médico & Liberação ANVISA',
+        title: 'ANVISA & Desconto no Laudo Psicomotor',
         items: [
-          'Retorno médico incluso para acompanhar adaptação, tolerabilidade e eventuais ajustes de dose com segurança.',
           'Orientação prática para protocolo e liberação de importação junto à ANVISA (RDC 660/2022).',
-          'Possibilidade de adicionar o Laudo Psicomotor (+ R$ 80,00) no mesmo atendimento (total combinado de R$ 180,00).'
+          'Possibilidade de adicionar o Laudo Psicomotor por + R$ 80,00 (em vez de R$ 120,00 avulso), totalizando R$ 180,00 no mesmo atendimento.'
         ]
       }
     ],
@@ -180,14 +182,14 @@ export const INDIVIDUAL_SERVICES: IndividualServiceItem[] = [
     categoryLabel: 'Medicina',
     name: 'Laudo Psicomotor',
     shortName: 'Laudo Psicomotor',
-    subtitle: 'Avaliação Clínica Psicomotora — R$ 120,00 avulso (+ R$ 80,00 com Consulta de R$ 100)',
+    subtitle: 'Avaliação Clínica de Aptidão Psicomotora — R$ 120,00 avulso (+ R$ 80,00 com Consulta de R$ 100)',
     description:
-      'Avaliação clínica especializada voltada ao exame direcionado à integridade funcional, coordenação, atenção e capacidade psicomotora. Valor individual avulso de R$ 120,00, ou adicionado por + R$ 80,00 junto à Consulta Médica + Laudo Evolutivo (R$ 100,00 + R$ 80,00 = R$ 180,00, incluindo receitas nacional e importada, suporte ANVISA e retorno médico).',
+      'Avaliação clínica especializada voltada ao exame de integridade funcional, atenção, reflexos, coordenação motora e capacidade psicomotora (enquadramento Art. 165 CTB / Res. CONTRAN nº 432/2013). Valor individual avulso de R$ 120,00, ou com desconto por + R$ 80,00 quando combinado à Consulta Médica + Laudo Evolutivo (total R$ 180,00).',
     price: 120.0,
     priceNote: 'Valor individual',
-    badges: ['Exame Psicomotor', '+R$ 80 na Consulta R$ 100', 'Integra ANVISA & Retorno'],
+    badges: ['Aptidão Psicomotora', 'Art. 165 CTB / CONTRAN', '+R$ 80 na Consulta R$ 100'],
     returnPolicy:
-      'Avulso por R$ 120,00 ou integrado à consulta de R$ 100,00 por + R$ 80,00 (total R$ 180,00 com receitas nacional e importada, orientação ANVISA e retorno médico).',
+      'Critério de valor: R$ 120,00 se contratado avulso ou + R$ 80,00 quando somado à Consulta Médica + Laudo Evolutivo de R$ 100,00 (total combinado R$ 180,00).',
     professionalName: 'Dr. Guilherme Taveira Dias',
     professionalRole: 'Médico — Clínico Geral',
     councilRegistration: 'CRM/MT 17259',
@@ -195,24 +197,25 @@ export const INDIVIDUAL_SERVICES: IndividualServiceItem[] = [
     avatarImgClass: 'object-cover object-top scale-105',
     avatarBgClass: 'bg-[#050806]',
     highlights: [
-      'Avaliação clínica direcionada à funcionalidade e integridade psicomotora',
-      'Laudo psicomotor fundamentado com assinatura digital ICP-Brasil (se indicado)',
-      'Integrado às Receitas Nacional e Importada ICP-Brasil (quando combinado à consulta)',
-      'Suporte à liberação da ANVISA e retorno de acompanhamento junto à Consulta de R$ 100,00'
+      'Avaliação clínica de atenção, coordenação, reflexos, equilíbrio e funções executivas',
+      'Pesquisa de sinais de sedação ou comprometimento psicomotor em uso terapêutico',
+      'Laudo Médico Psicomotor oficial assinado digitalmente ICP-Brasil (se indicado)',
+      'Desconto automático para R$ 80,00 ao selecionar junto à Consulta de R$ 100,00'
     ],
     complementarySections: [
       {
-        title: 'Escopo Técnico do Laudo Psicomotor',
+        title: 'Critérios & Escopo Técnico do Laudo Psicomotor',
         items: [
-          'Avaliação médica estruturada de reflexos cognitivos, atenção, equilíbrio, coordenação motora e impactos nas atividades diárias.',
-          'Emissão de documento técnico fundamentado com registro CRM/MT 17259 e certificação ICP-Brasil (condicionado aos achados clínicos).'
+          'Indicado para pacientes em tratamento canabinoide que necessitam comprovação clínica de preservação da capacidade psicomotora e cognitiva para condução veicular ou atividades laborais (Art. 165 e 277 do CTB / Res. CONTRAN nº 432/2013).',
+          'Avaliação médica estruturada de provas motoras, tempo de reação, julgamento, memória operacional e ausência de sinais de intoxicação aguda.',
+          'Emissão em PDF oficial com CRM/MT 17259 e certificação ICP-Brasil, sempre condicionado aos achados clínicos do exame.'
         ]
       },
       {
-        title: 'Valor Avulso ou Combinado com Consulta',
+        title: 'Contratação Avulsa ou Combinada',
         items: [
-          'Contratado individualmente (avulso): R$ 120,00.',
-          'Adicionado junto à Consulta Médica + Laudo Evolutivo (R$ 100,00): + R$ 80,00 (total combinado de R$ 180,00 com Retorno + Receitas Nac./Imp. + Orientação ANVISA).'
+          'Avulso (sem a consulta de R$ 100,00): R$ 120,00.',
+          'Combinado à Consulta Médica + Laudo Evolutivo (R$ 100,00): + R$ 80,00 (total de R$ 180,00 incluindo Retorno 30/45/90 dias, Receitas Nac./Imp., Laudo Inicial, Evolutivo e Psicomotor).'
         ]
       }
     ],
@@ -226,12 +229,14 @@ export const INDIVIDUAL_SERVICES: IndividualServiceItem[] = [
     categoryLabel: 'Psicologia',
     name: 'Psicólogo + Laudo de Acompanhamento',
     shortName: 'Psicólogo + Laudo de Acompanhamento',
-    subtitle: 'Telepsicologia Clínica Individual + Laudo/Relatório de Acompanhamento',
+    subtitle: 'Sessão de Telepsicologia Individual + Relatório/Laudo Psicológico (CFP 06/2019)',
     description:
-      'Sessão de avaliação e escuta clínica por telepsicologia com psicólogo habilitado no CRP, incluindo avaliação emocional estruturada e emissão de laudo ou relatório de acompanhamento psicológico conforme os achados clínicos e diretrizes da Resolução CFP nº 06/2019.',
+      'Sessão individual de avaliação e escuta clínica por telepsicologia com Psicólogo Clínico habilitado no CRP, incluindo avaliação emocional estruturada, aplicação de instrumentos/escalas quando indicado e emissão de Laudo ou Relatório de Acompanhamento Psicológico conforme a Resolução CFP nº 06/2019.',
     price: 150.0,
     priceNote: 'Valor individual',
-    badges: ['Telepsicologia CFP', 'Laudo CFP 06/2019', 'Sigilo Ético'],
+    badges: ['Telepsicologia CFP', 'Escalas & Avaliação', 'Laudo CFP 06/2019', 'Sigilo Ético'],
+    returnPolicy:
+      'Serviço 100% independente — pode ser contratado avulso ou junto à teleconsulta médica, sem obrigação de pacote.',
     professionalName: 'Marco Antônio Boastik',
     professionalRole: 'Psicólogo Clínico',
     councilRegistration: 'CRP 08/49215',
@@ -239,24 +244,24 @@ export const INDIVIDUAL_SERVICES: IndividualServiceItem[] = [
     avatarImgClass: 'object-cover object-top scale-105',
     avatarBgClass: 'bg-[#0A0812]',
     highlights: [
-      'Sessão individual de avaliação clínica por telepsicologia segura (e-Psi)',
-      'Análise emocional, rotina, sono, estresse e impacto funcional no dia a dia',
-      'Laudo ou relatório de acompanhamento conforme Resolução CFP nº 06/2019 (se indicado)',
-      'Atendimento sigiloso e integrado ao prontuário no aplicativo'
+      'Sessão individual de telepsicologia em ambiente privado e sigiloso (e-Psi)',
+      'Avaliação clínica de ansiedade, sono, estresse, humor, TDAH e impacto funcional',
+      'Aplicação de testes/escalas psicológicas padronizadas quando clinicamente indicado',
+      'Emissão de Relatório ou Laudo Psicológico oficial (Resolução CFP nº 06/2019)'
     ],
     complementarySections: [
       {
-        title: 'Como funciona o Atendimento Psicológico',
+        title: 'Critérios & Como funciona a Sessão Psicológica',
         items: [
-          'Atendimento remoto em sala privada no próprio app, com proteção de dados e sigilo profissional previsto no Código de Ética (CFP nº 010/2005).',
-          'Escuta qualificada focada em fatores emocionais, ansiedade, manejo de dor, qualidade do sono e adesão ao cuidado.'
+          'Atendimento remoto em sala privada no próprio app, sob sigilo profissional garantido pelo Código de Ética (CFP nº 010/2005).',
+          'Escuta clínica aprofundada voltada a fatores emocionais, manejo de ansiedade, depressão, estresse, dor crônica, qualidade do sono e adesão ao cuidado.'
         ]
       },
       {
-        title: 'Documentação Psicológica',
+        title: 'Documentação Psicológica Emitida',
         items: [
-          'Emissão de relatório ou laudo psicológico fundamentado nos achados da sessão, assinado por Marco Antônio Boastik (CRP 08/49215).',
-          'Atuação independente da prescrição médica, podendo ser contratado de forma avulsa ou em conjunto com a teleconsulta médica.'
+          'Relatório ou laudo psicológico fundamentado nos achados clínicos da avaliação, assinado por Marco Antônio Boastik (CRP 08/49215) e disponibilizado em PDF no painel.',
+          'Atuação autônoma da consulta médica (não inclui prescrição de medicamentos) e totalmente opcional.'
         ]
       }
     ],
@@ -270,12 +275,14 @@ export const INDIVIDUAL_SERVICES: IndividualServiceItem[] = [
     categoryLabel: 'Agronomia',
     name: 'Laudo Agronômico',
     shortName: 'Laudo Agronômico (CREA)',
-    subtitle: 'Parecer Técnico Agronômico com Previsão de ART (CONFEA/CREA)',
+    subtitle: 'Parecer Técnico Agronômico para Autocultivo com Previsão de ART (CONFEA/CREA)',
     description:
-      'Estudo e parecer técnico-agronômico elaborado privativamente por Engenheiro Agrônomo legalmente habilitado, com dimensionamento botânico técnico vinculado à prescrição médica vigente e previsão de recolhimento de ART conforme Lei nº 6.496/1977.',
+      'Estudo e parecer técnico-agronômico elaborado privativamente por Engenheiro Agrônomo habilitado no CREA-BA, com cálculo individualizado de biomassa, quantidade de plantas/sementes por ciclo e metodologia técnica vinculada à prescrição médica vigente, com previsão de ART (Lei nº 6.496/1977).',
     price: 170.0,
     priceNote: 'Valor individual',
-    badges: ['CREA-BA Oficial', 'Previsão de ART', 'Dimensionamento Técnico'],
+    badges: ['CREA-BA Oficial', 'Cálculo de Plantas/Ciclo', 'Previsão de ART'],
+    returnPolicy:
+      'Critério técnico: exige prescrição médica vigente com posologia diária definida (pode ser feita na nossa consulta ou trazida de outro médico).',
     professionalName: 'Wilian Dalenogare Pereira',
     professionalRole: 'Engenheiro Agrônomo',
     councilRegistration: 'CREA-BA Nº 052193520-2',
@@ -284,23 +291,23 @@ export const INDIVIDUAL_SERVICES: IndividualServiceItem[] = [
     avatarBgClass: 'bg-gradient-to-b from-slate-200 to-slate-300',
     highlights: [
       'Parecer técnico elaborado e assinado por Engenheiro Agrônomo (CREA-BA 052193520-2)',
-      'Cálculo e dimensionamento técnico-agronômico baseado em prescrição médica prévia',
+      'Cálculo individualizado de biomassa, plantas por ciclo e sementes conforme a receita',
       'Previsto recolhimento de ART — Anotação de Responsabilidade Técnica (Lei nº 6.496/1977)',
-      'Entrega em PDF técnico estruturado com fundamentação agronômica completa'
+      'Entrega em PDF estruturado para instrução documental (como Habeas Corpus Preventivo)'
     ],
     complementarySections: [
       {
-        title: 'O que contempla o Laudo Técnico',
+        title: 'O que contempla o Laudo Agronômico',
         items: [
-          'Estimativa técnica de demanda botânica e produtividade anual compatível com a posologia prescrita pelo médico.',
-          'Parâmetros agronômicos de ciclo, rendimento e metodologia técnica conforme atribuição privativa da Lei nº 5.194/1966.'
+          'Dimensionamento técnico da demanda botânica anual, rendimento estimado por planta, número de ciclos e margem técnica compatível com a posologia médica prescrita.',
+          'Parâmetros agronômicos completos de cultivo, substrato, fotoperíodo e estimativa produtiva conforme atribuição privativa da Lei nº 5.194/1966.'
         ]
       },
       {
         title: 'Requisitos & Limites Regulatórios',
         items: [
-          'Requer prescrição médica prévia contendo a posologia diária para base do cálculo técnico.',
-          'Documento estritamente técnico-agronômico: não substitui decisão judicial nem configura licença ou autorização de cultivo.'
+          'Requer prescrição médica contendo a dosagem/posologia diária para servir de base ao cálculo técnico.',
+          'Documento estritamente técnico-agronômico: serve como subsídio técnico pericial, mas não substitui decisão judicial nem constitui licença ou autorização de cultivo.'
         ]
       }
     ],
@@ -314,12 +321,14 @@ export const INDIVIDUAL_SERVICES: IndividualServiceItem[] = [
     categoryLabel: 'Farmácia Clínica',
     name: 'Farmacêutico Especialista — Acompanhamento Exclusivo',
     shortName: 'Farmacêutico — Acompanhamento Terapêutico',
-    subtitle: 'Acompanhamento Farmacoterapêutico Exclusivo, Titulação e Segurança Posológica',
+    subtitle: 'Acompanhamento Farmacoterapêutico, Titulação de Doses e Interações Medicamentosas',
     description:
-      'Acompanhamento farmacoterapêutico individualizado conduzido por André Vilela (CRF-SP 126082), voltado à revisão de interações medicamentosas, orientação prática de administração, segurança posológica e monitoramento contínuo da evolução do tratamento.',
+      'Acompanhamento farmacoterapêutico exclusivo com André Vilela (CRF-SP 126082), voltado à revisão criteriosa de interações com medicamentos de uso contínuo, orientação prática de titulação de gotas/horários, escolha segura entre formulações nacionais ou importadas e monitoramento contínuo da adaptação.',
     price: 165.0,
     priceNote: 'Valor individual',
-    badges: ['CRF-SP 126082', 'Acompanhamento Exclusivo', 'Revisão de Interações'],
+    badges: ['CRF-SP 126082', 'Revisão de Interações', 'Titulação & Posologia'],
+    returnPolicy:
+      'Serviço opcional e independente voltado à segurança farmacológica e acompanhamento prático do uso das formulações prescritas.',
     professionalName: 'André Vilela',
     professionalRole: 'Farmacêutico Clínico',
     councilRegistration: 'CRF-SP 126082',
@@ -328,23 +337,23 @@ export const INDIVIDUAL_SERVICES: IndividualServiceItem[] = [
     avatarBgClass: 'bg-[#0A131A]',
     highlights: [
       'Acompanhamento farmacoterapêutico exclusivo com André Vilela (CRF-SP 126082)',
-      'Análise de interações medicamentosas com remédios de uso contínuo',
-      'Orientação prática de administração, horários, titulação e adesão terapêutica',
-      'Suporte dedicado para tirar dúvidas sobre formulações nacionais e importadas'
+      'Análise de interações medicamentosas (citocromo P450 e remédios de uso contínuo)',
+      'Orientação detalhada de administração, horários, contagem de gotas e titulação',
+      'Análise de certificados de análise (COA) e suporte para formulações nacionais e importadas'
     ],
     complementarySections: [
       {
-        title: 'Cuidado Farmacêutico Personalizado',
+        title: 'Critérios & Cuidado Farmacêutico Personalizado',
         items: [
-          'Revisão detalhada dos medicamentos em uso atual para minimizar riscos de interação (citocromo P450 e efeitos aditivos).',
-          'Orientação sobre conservação, diluição, contagem de gotas, via sublingual e registro de evolução de sintomas.'
+          'Ideal para pacientes que usam outras medicações contínuas ou desejam acompanhamento próximo na titulação gradual para maximizar benefícios e reduzir efeitos adversos.',
+          'Orientação prática sobre conservação, diluição, via sublingual/oral, horários ideais e diário de evolução de sintomas.'
         ]
       },
       {
-        title: 'Suporte na Escolha & Aquisição',
+        title: 'Suporte Técnico em Formulações & COA',
         items: [
-          'Esclarecimento técnico sobre certificados de análise (COA), concentrações (CBD, THC, CBG, CBN) e equivalência entre opções prescritas.',
-          'Atuação regulamentada pela Resolução CFF nº 585/2013 e Lei nº 13.021/2014 (não substitui consulta ou prescrição médica).'
+          'Esclarecimento técnico sobre certificados de análise (COA), concentrações (CBD, THC, CBG, CBN) e equivalência entre produtos prescritos.',
+          'Atuação regulamentada pela Resolução CFF nº 585/2013 e Lei nº 13.021/2014 (não substitui consulta nem prescrição médica).'
         ]
       }
     ],
@@ -358,12 +367,14 @@ export const INDIVIDUAL_SERVICES: IndividualServiceItem[] = [
     categoryLabel: 'Farmácia Clínica',
     name: 'Laudo Técnico Quantitativo ou Complementar (Farmacêutico)',
     shortName: 'Laudo Técnico Quantitativo / Complementar (Farmacêutico)',
-    subtitle: 'Parecer Técnico Quantitativo, Equivalência Posológica e Laudo Farmacotécnico',
+    subtitle: 'Cálculo Quantitativo de Canabinoides, Equivalência Posológica e Laudo Farmacotécnico',
     description:
-      'Elaboração de laudo técnico quantitativo ou laudo complementar farmacêutico assinado por André Vilela (CRF-SP 126082), com cálculo minucioso de concentrações, equivalência de canabinoides, rendimento farmacotécnico e fundamentação científica para a prescrição vigente.',
+      'Elaboração de Laudo Técnico Quantitativo ou Laudo Complementar Farmacêutico assinado por André Vilela (CRF-SP 126082), com cálculo detalhado da demanda em miligramas de ativos (CBD/THC), equivalência entre concentrações, rendimento de extração e fundamentação farmacotécnica oficial.',
     price: 350.0,
     priceNote: 'Valor individual',
-    badges: ['CRF-SP 126082', 'Cálculo Quantitativo', 'Laudo Farmacotécnico'],
+    badges: ['CRF-SP 126082', 'Cálculo Quantitativo mg/mL', 'Laudo Farmacotécnico'],
+    returnPolicy:
+      'Critério técnico: elaborado a partir da prescrição médica vigente e documentação clínica, entregue em PDF oficial assinado pelo Farmacêutico.',
     professionalName: 'André Vilela',
     professionalRole: 'Farmacêutico Clínico',
     councilRegistration: 'CRF-SP 126082',
@@ -372,16 +383,16 @@ export const INDIVIDUAL_SERVICES: IndividualServiceItem[] = [
     avatarBgClass: 'bg-[#0A131A]',
     highlights: [
       'Laudo técnico quantitativo ou laudo farmacêutico complementar individualizado',
-      'Cálculo farmacotécnico preciso de concentrações, mg/mL, rendimentos e equivalências',
+      'Cálculo farmacotécnico exato de demanda mensal/anual em mg, mg/mL e rendimentos',
       'Análise de perfil fitoquímico, veículos, estabilidade e parâmetros de qualidade (COA)',
-      'Documento técnico oficial assinado por profissional habilitado (CRF-SP 126082)'
+      'Documento técnico oficial em PDF assinado por profissional habilitado (CRF-SP 126082)'
     ],
     complementarySections: [
       {
-        title: 'Análise Quantitativa & Farmacotécnica',
+        title: 'Critérios & Análise Quantitativa / Farmacotécnica',
         items: [
-          'Cálculo estruturado da demanda mensal/anual em miligramas de ativos conforme a prescrição médica vigente.',
-          'Comparativo técnico de concentrações, formulações e padrões de pureza e padronização de extratos.'
+          'Indicado quando é necessário comprovar tecnicamente a quantidade de canabinoides (CBD, THC, CBG, CBN), equivalência entre extratos/óleos e rendimento farmacotécnico para processos ou protocolos.',
+          'Comparativo técnico de concentrações, veículos carreadores, padronização de extratos e parâmetros de pureza laboratorial.'
         ]
       },
       {
@@ -397,6 +408,43 @@ export const INDIVIDUAL_SERVICES: IndividualServiceItem[] = [
     includesPharmacist: true
   }
 ];
+
+// Modalidades de consulta médica mutuamente exclusivas:
+// o paciente escolhe OU a Consulta Inicial (R$ 49,90) OU a Consulta + Laudo Evolutivo (R$ 100,00)
+// (ou nenhuma delas, caso queira contratar apenas serviços de outros profissionais).
+export const MEDICAL_CONSULTATION_IDS: ServiceId[] = ['consulta_essencial', 'consulta_evolutivo'];
+
+export function normalizeSelectedServices(ids: ServiceId[]): ServiceId[] {
+  const unique = Array.from(new Set(ids)).filter((id): id is ServiceId => Boolean(SERVICE_BY_ID[id]));
+  if (unique.includes('consulta_essencial') && unique.includes('consulta_evolutivo')) {
+    return unique.filter((id) => id !== 'consulta_essencial');
+  }
+  return unique;
+}
+
+export function toggleServiceSelection(
+  currentIds: ServiceId[],
+  id: ServiceId,
+  options?: { keepAtLeastOne?: boolean }
+): ServiceId[] {
+  const normalized = normalizeSelectedServices(currentIds);
+  if (normalized.includes(id)) {
+    const next = normalized.filter((item) => item !== id);
+    if (options?.keepAtLeastOne && next.length === 0) {
+      return normalized;
+    }
+    return next;
+  }
+
+  let next = [...normalized];
+  if (id === 'consulta_essencial') {
+    next = next.filter((item) => item !== 'consulta_evolutivo');
+  } else if (id === 'consulta_evolutivo') {
+    next = next.filter((item) => item !== 'consulta_essencial');
+  }
+  next.push(id);
+  return next;
+}
 
 export const SERVICE_BY_ID: Record<ServiceId, IndividualServiceItem> = INDIVIDUAL_SERVICES.reduce(
   (acc, item) => {

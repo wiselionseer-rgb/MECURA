@@ -3,9 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Check,
+  CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   HelpCircle,
+  Info,
+  RotateCcw,
   User,
   Stethoscope,
   Brain,
@@ -18,9 +22,11 @@ import { Button } from '../components/ui/Button';
 import { useStore } from '../store/useStore';
 import {
   INDIVIDUAL_SERVICES,
+  MEDICAL_CONSULTATION_IDS,
   ServiceId,
   calculateServicesTotal,
   getEffectiveServicePrice,
+  toggleServiceSelection,
   formatBRL
 } from '../data/servicesCatalog';
 
@@ -273,6 +279,7 @@ export function DiagnosisScreen() {
   const [activeObjectiveIndex, setActiveObjectiveIndex] = useState(0);
   const [activeTeamId, setActiveTeamId] = useState<string>('doctor');
   const [quickSelectedIds, setQuickSelectedIds] = useState<ServiceId[]>(['consulta_essencial']);
+  const [expandedQuickServiceIds, setExpandedQuickServiceIds] = useState<Record<string, boolean>>({});
 
   const safeObjectiveIdx = Math.min(activeObjectiveIndex, objectives.length - 1);
   const activeObjective = objectives[safeObjectiveIdx] || 'Bem-estar Geral';
@@ -280,9 +287,12 @@ export function DiagnosisScreen() {
   const activeMember = MULTIDISCIPLINARY_TEAM.find((m) => m.id === activeTeamId) || MULTIDISCIPLINARY_TEAM[0];
 
   const toggleQuickService = (id: ServiceId) => {
-    setQuickSelectedIds((prev) =>
-      prev.includes(id) ? (prev.length > 1 ? prev.filter((s) => s !== id) : prev) : [...prev, id]
-    );
+    setQuickSelectedIds((prev) => toggleServiceSelection(prev, id, { keepAtLeastOne: true }));
+  };
+
+  const toggleQuickExpanded = (id: ServiceId, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setExpandedQuickServiceIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
   const quickTotal = calculateServicesTotal(quickSelectedIds);
@@ -613,14 +623,14 @@ export function DiagnosisScreen() {
         </section>
 
         {/* 4. Interactive Quick Service Picker (Single-Column Mobile List) */}
-        <section className="w-full bg-[#101017] border border-white/10 rounded-[24px] p-4 space-y-3.5">
+        <section className="w-full bg-[#101017] border border-white/10 rounded-[24px] p-4 space-y-4">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-white">
                 Monte seu atendimento individual
               </h2>
               <p className="text-[11px] text-white/60 mt-0.5 leading-snug">
-                Sem pacotes obrigatórios. Marque os serviços ou ajuste na próxima tela.
+                Sem pacotes obrigatórios. Toque na setinha de cada serviço para ver critérios e detalhes completos.
               </p>
             </div>
             <span className="text-[11px] font-extrabold text-mecura-neon tabular-nums whitespace-nowrap shrink-0">
@@ -628,46 +638,193 @@ export function DiagnosisScreen() {
             </span>
           </div>
 
-          <div className="space-y-2">
-            {INDIVIDUAL_SERVICES.map((srv) => {
-              const isChecked = quickSelectedIds.includes(srv.id);
-              return (
-                <button
-                  key={srv.id}
-                  type="button"
-                  onClick={() => toggleQuickService(srv.id)}
-                  className={`w-full p-3 rounded-2xl border text-left flex items-center justify-between gap-2.5 transition-all cursor-pointer ${
-                    isChecked
-                      ? 'bg-mecura-neon/10 border-mecura-neon/50'
-                      : 'bg-white/[0.02] border-white/10 hover:border-white/20'
-                  }`}
-                >
-                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                    <span
-                      className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+          {[
+            {
+              groupTitle: 'Consulta Médica — escolha 1 modalidade',
+              groupHint: 'Selecione R$ 49,90 OU R$ 100,00 (não precisa marcar as duas)',
+              isExclusiveGroup: true,
+              items: INDIVIDUAL_SERVICES.filter((s) => MEDICAL_CONSULTATION_IDS.includes(s.id))
+            },
+            {
+              groupTitle: 'Outros Serviços & Profissionais (opcionais)',
+              groupHint: 'Adicione livremente junto à consulta ou contrate de forma independente',
+              isExclusiveGroup: false,
+              items: INDIVIDUAL_SERVICES.filter((s) => !MEDICAL_CONSULTATION_IDS.includes(s.id))
+            }
+          ].map((group) => (
+            <div key={group.groupTitle} className="space-y-2">
+              <div className="px-0.5">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-mecura-neon/90">
+                  {group.groupTitle}
+                </p>
+                <p className="text-[10px] text-white/50 leading-snug mt-0.5">
+                  {group.groupHint}
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                {group.items.map((srv) => {
+                  const isChecked = quickSelectedIds.includes(srv.id);
+                  const isExpanded = Boolean(expandedQuickServiceIds[srv.id]);
+                  const effectivePrice = getEffectiveServicePrice(srv.id, quickSelectedIds);
+                  const hasPsicoDiscount = srv.id === 'consulta_psicomotor' && effectivePrice < srv.price;
+
+                  return (
+                    <div
+                      key={srv.id}
+                      className={`w-full rounded-2xl border transition-all overflow-hidden ${
                         isChecked
-                          ? 'bg-mecura-neon border-mecura-neon text-black'
-                          : 'border-white/25 bg-black/40'
+                          ? 'bg-mecura-neon/10 border-mecura-neon/50'
+                          : 'bg-white/[0.02] border-white/10 hover:border-white/20'
                       }`}
                     >
-                      {isChecked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-bold text-white leading-snug">
-                        {srv.name}
-                      </p>
-                      <p className="text-[10px] text-white/55 truncate mt-0.5">
-                        {srv.professionalName} · {srv.councilRegistration}
-                      </p>
+                      {/* Main selectable card header */}
+                      <div
+                        role={group.isExclusiveGroup ? 'radio' : 'checkbox'}
+                        aria-checked={isChecked}
+                        tabIndex={0}
+                        onClick={() => toggleQuickService(srv.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            toggleQuickService(srv.id);
+                          }
+                        }}
+                        className="w-full p-3 text-left flex items-start justify-between gap-2.5 cursor-pointer select-none"
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                          <span
+                            className={`mt-0.5 w-5 h-5 border flex items-center justify-center shrink-0 transition-colors ${
+                              group.isExclusiveGroup ? 'rounded-full' : 'rounded-md'
+                            } ${
+                              isChecked
+                                ? 'bg-mecura-neon border-mecura-neon text-black'
+                                : 'border-white/25 bg-black/40'
+                            }`}
+                          >
+                            {isChecked &&
+                              (group.isExclusiveGroup ? (
+                                <span className="w-2 h-2 rounded-full bg-black" />
+                              ) : (
+                                <Check className="w-3.5 h-3.5 stroke-[3]" />
+                              ))}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold text-white leading-snug">
+                              {srv.name}
+                            </p>
+                            <p className="text-[10.5px] text-white/75 leading-snug mt-0.5">
+                              {srv.subtitle}
+                            </p>
+                            <p className="text-[10px] text-white/45 truncate mt-1">
+                              {srv.professionalName} · {srv.councilRegistration}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col items-end shrink-0">
+                          {hasPsicoDiscount && (
+                            <span className="text-[9.5px] text-white/40 line-through tabular-nums">
+                              {formatBRL(srv.price)}
+                            </span>
+                          )}
+                          <span
+                            className={`text-xs font-black tabular-nums whitespace-nowrap ${
+                              isChecked ? 'text-mecura-neon' : 'text-white'
+                            }`}
+                          >
+                            {formatBRL(effectivePrice)}
+                          </span>
+                          {hasPsicoDiscount && (
+                            <span className="text-[9px] font-bold text-mecura-neon/90 mt-0.5">
+                              com Consulta R$ 100
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Expandable Details Bar ("setinha") */}
+                      <div className="px-3 pb-2.5">
+                        <button
+                          type="button"
+                          onClick={(e) => toggleQuickExpanded(srv.id, e)}
+                          aria-expanded={isExpanded}
+                          className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-black/35 hover:bg-black/55 border border-white/10 text-left transition-colors cursor-pointer"
+                        >
+                          <span className={`text-[10.5px] font-semibold flex items-center gap-1.5 ${isExpanded ? 'text-mecura-neon' : 'text-white/75'}`}>
+                            <Info className="w-3 h-3 text-mecura-neon shrink-0" />
+                            <span>{isExpanded ? 'Ocultar critérios e detalhes' : 'Ver critérios e detalhes completos'}</span>
+                          </span>
+                          <ChevronDown
+                            className={`w-4 h-4 text-mecura-neon shrink-0 transition-transform duration-200 ${
+                              isExpanded ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+
+                        <AnimatePresence initial={false}>
+                          {isExpanded && (
+                            <motion.div
+                              initial={{ opacity: 0, height: 0 }}
+                              animate={{ opacity: 1, height: 'auto' }}
+                              exit={{ opacity: 0, height: 0 }}
+                              transition={{ duration: 0.2 }}
+                              className="overflow-hidden"
+                            >
+                              <div className="mt-2 p-3 rounded-xl bg-black/55 border border-white/10 space-y-2.5 text-left">
+                                <p className="text-[11px] text-white/80 leading-relaxed">
+                                  {srv.description}
+                                </p>
+
+                                {srv.returnPolicy && (
+                                  <div className="p-2 rounded-lg bg-mecura-neon/10 border border-mecura-neon/25 flex items-start gap-2">
+                                    <RotateCcw className="w-3.5 h-3.5 text-mecura-neon shrink-0 mt-0.5" />
+                                    <p className="text-[10.5px] text-white/90 leading-snug">
+                                      <strong className="text-mecura-neon">Critério: </strong>
+                                      {srv.returnPolicy}
+                                    </p>
+                                  </div>
+                                )}
+
+                                <div className="space-y-1">
+                                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-mecura-neon">
+                                    O que está incluso
+                                  </p>
+                                  {srv.highlights.map((hl, idx) => (
+                                    <div key={idx} className="flex items-start gap-1.5 text-[11px] text-white/80 leading-snug">
+                                      <CheckCircle2 className="w-3 h-3 text-mecura-neon shrink-0 mt-0.5" />
+                                      <span>{hl}</span>
+                                    </div>
+                                  ))}
+                                </div>
+
+                                {srv.complementarySections?.map((sec, sIdx) => (
+                                  <div key={sIdx} className="space-y-1 pt-1.5 border-t border-white/10">
+                                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-white/90">
+                                      {sec.title}
+                                    </p>
+                                    {sec.items.map((itemText, iIdx) => (
+                                      <p key={iIdx} className="text-[10.5px] text-white/65 leading-snug">
+                                        • {itemText}
+                                      </p>
+                                    ))}
+                                  </div>
+                                ))}
+
+                                <p className="text-[9.5px] text-white/45 leading-snug pt-1.5 border-t border-white/10">
+                                  {srv.complianceNote}
+                                </p>
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
                     </div>
-                  </div>
-                  <span className={`text-xs font-black tabular-nums whitespace-nowrap shrink-0 ${isChecked ? 'text-mecura-neon' : 'text-white'}`}>
-                    {formatBRL(getEffectiveServicePrice(srv.id, quickSelectedIds))}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </section>
       </main>
 
