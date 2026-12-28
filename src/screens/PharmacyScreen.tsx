@@ -31,13 +31,16 @@ import {
   HelpCircle,
   BadgeCheck,
   Send,
-  Pill
+  Pill,
+  Leaf,
+  ArrowUpRight
 } from 'lucide-react';
 import { FLOWERMED_PRODUCTS } from '../data/flowermedCatalog';
 import { FLOWER_EXTRACTIONS_PRODUCTS } from '../data/flowerExtractionsCatalog';
 import { cbdGuideData } from '../data/cbdGuide';
 import { generatePrescriptionPDF } from '../utils/pdfGenerator';
 import { deliverPdfBlob, downloadOrGenerateAttachment } from '../utils/downloadHelper';
+import { SouCannabisAssociatesView } from '../components/SouCannabisAssociatesView';
 
 function WhatsAppIcon({ className = "w-5 h-5" }: { className?: string }) {
   return (
@@ -84,6 +87,7 @@ export function PharmacyScreen() {
   const currentUid = myQueueEntry?.id || auth.currentUser?.uid || (patientId && patientId !== 'doctor' ? patientId : '') || activeConsultationId || (typeof window !== 'undefined' ? localStorage.getItem('mecura_patientId') : '') || '';
   const [directCloudOrder, setDirectCloudOrder] = useState<PharmacyPreparedOrder | null>(null);
   const [cloudPrescriptionItems, setCloudPrescriptionItems] = useState<any[]>([]);
+  const [showSouCannabisModal, setShowSouCannabisModal] = useState(false);
 
   useEffect(() => {
     if (!currentUid) return;
@@ -1243,11 +1247,41 @@ Olá, Farmacêutico André! Gostaria de solicitar orientação para liberação 
               </span>
             </h3>
 
-            <div className="bg-[#121A16] border border-emerald-500/20 rounded-2xl p-4 text-xs text-emerald-300/90 leading-relaxed flex items-start gap-3 shadow-sm">
-              <Building2 className="w-5 h-5 text-emerald-400 flex-shrink-0 mt-0.5" />
-              <div>
-                <strong className="text-white block mb-0.5">Aquisição Direta com Associação Brasileira Autorizada</strong>
-                Os itens abaixo foram receitados como opções nacionais de alta qualidade. O fornecimento é intermediado diretamente pela associação credenciada, <strong>sem custos alfandegários ou taxas de importação</strong>.
+            <div className="bg-[#121A16] border border-emerald-500/20 rounded-2xl p-4 text-xs text-emerald-300/90 leading-relaxed space-y-3 shadow-sm">
+              <div className="flex items-start gap-3">
+                <Building2 className="w-5 h-5 text-emerald-400 flex-shrink-0 mt-0.5" />
+                <div>
+                  <strong className="text-white block mb-0.5">Aquisição Direta com Associação Brasileira Autorizada</strong>
+                  Os itens abaixo foram receitados como opções nacionais de alta qualidade. O fornecimento é intermediado diretamente pela associação credenciada, <strong>sem custos alfandegários ou taxas de importação</strong>.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSouCannabisModal(true)}
+                className="w-full py-2.5 px-4 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+              >
+                <Leaf className="w-4 h-4 text-emerald-400" />
+                <span>Fazer Cadastro de Associado — Sou Cannabis</span>
+              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <a
+                  href="https://pangaia.d9pro.com/cadastro/?g=uuu108"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[40px] px-3 py-2 rounded-xl bg-[#0A0A0F]/80 hover:bg-emerald-500/15 border border-emerald-500/25 text-emerald-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                >
+                  <span>Cadastro Pangaia</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                </a>
+                <a
+                  href="https://sequoia.esteio.app/inscricao/#cvdhmb4d"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[40px] px-3 py-2 rounded-xl bg-[#0A0A0F]/80 hover:bg-emerald-500/15 border border-emerald-500/25 text-emerald-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                >
+                  <span>Cadastro Sequoia</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                </a>
               </div>
             </div>
 
@@ -1383,6 +1417,56 @@ Olá, Farmacêutico André! Gostaria de solicitar orientação para liberação 
               <Download className="w-4 h-4" />
               <span>{isDownloadingPdf ? 'Baixando PDF...' : 'Baixar Receita (PDF)'}</span>
             </button>
+          </div>
+        )}
+
+        {/* Card de Cadastro na Associação Sou Cannabis (sempre acessível para pacientes que precisam se associar) */}
+        {!hasAssociacaoItems && (
+          <div className="bg-[#121A16] border border-emerald-500/25 rounded-[24px] p-4 flex flex-col gap-3 shadow-lg">
+            <div className="flex items-center gap-3 text-left">
+              <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center flex-shrink-0 text-emerald-400">
+                <Leaf className="w-5 h-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block">
+                  Associação Nacional Parceira
+                </span>
+                <h4 className="text-white font-bold text-sm leading-snug">
+                  Cadastro de Associado — Sou Cannabis
+                </h4>
+                <p className="text-xs text-mecura-silver mt-0.5">
+                  Envie seus documentos e gere o link oficial para assinatura do termo de associação.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowSouCannabisModal(true)}
+              className="w-full px-4 py-3 bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer"
+            >
+              <Leaf className="w-4 h-4 text-emerald-400" />
+              <span>Fazer Cadastro na Sou Cannabis</span>
+            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <a
+                href="https://pangaia.d9pro.com/cadastro/?g=uuu108"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[42px] px-3 py-2 rounded-xl bg-[#0A0A0F]/80 hover:bg-emerald-500/15 border border-emerald-500/25 text-emerald-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <span>Cadastro Pangaia</span>
+                <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              </a>
+              <a
+                href="https://sequoia.esteio.app/inscricao/#cvdhmb4d"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[42px] px-3 py-2 rounded-xl bg-[#0A0A0F]/80 hover:bg-emerald-500/15 border border-emerald-500/25 text-emerald-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <span>Cadastro Sequoia</span>
+                <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              </a>
+            </div>
           </div>
         )}
 
@@ -2018,6 +2102,25 @@ Olá, Farmacêutico André! Gostaria de solicitar orientação para liberação 
         ) : null}
 
       </div>
+
+      {/* Modal de Cadastro Sou Cannabis */}
+      {showSouCannabisModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+          <div className="bg-[#0A0A0F] border border-emerald-500/30 rounded-3xl max-w-3xl w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 shadow-2xl">
+            <SouCannabisAssociatesView
+              mode="patient"
+              defaultPatient={{
+                name: myQueueEntry?.patientName || userName || '',
+                cpf: myQueueEntry?.cpf || userCpf || '',
+                birthDate: myQueueEntry?.birthDate || userBirthDate || '',
+                phone: myQueueEntry?.phone || userPhone || '',
+                email: myQueueEntry?.email || auth.currentUser?.email || userEmail || ''
+              }}
+              onClose={() => setShowSouCannabisModal(false)}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

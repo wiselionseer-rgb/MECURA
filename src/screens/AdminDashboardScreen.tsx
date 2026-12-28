@@ -45,14 +45,15 @@ import { INSTITUTIONAL_INFO, LEGAL_OPINION_DATA, PRIVACY_POLICY_LGPD_DATA, TERMS
 import { triggerAdminBackgroundPush } from '../utils/notifications';
 import { AdminOrderBuilderView } from '../components/AdminOrderBuilderView';
 import { AdminCouponsAnalyticsView } from '../components/AdminCouponsAnalyticsView';
+import { SouCannabisAssociatesView } from '../components/SouCannabisAssociatesView';
 import { calculateAffiliateCommission } from '../utils/commissionCalculator';
 
 export const AdminDashboardScreen = () => {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'overview' | 'patients' | 'doctors' | 'chat_patient' | 'chat_doctor' | 'catalog' | 'agronomic' | 'coupons' | 'notifications' | 'agenda' | 'password_requests' | 'legal'>(() => {
+  const [activeTab, setActiveTab] = useState<'overview' | 'patients' | 'doctors' | 'chat_patient' | 'chat_doctor' | 'catalog' | 'agronomic' | 'coupons' | 'soucannabis' | 'notifications' | 'agenda' | 'password_requests' | 'legal'>(() => {
     if (typeof window !== 'undefined') {
       const tab = new URLSearchParams(window.location.search).get('tab');
-      const allowed = ['overview', 'patients', 'doctors', 'chat_patient', 'chat_doctor', 'catalog', 'agronomic', 'coupons', 'notifications', 'agenda', 'password_requests', 'legal'];
+      const allowed = ['overview', 'patients', 'doctors', 'chat_patient', 'chat_doctor', 'catalog', 'agronomic', 'coupons', 'soucannabis', 'notifications', 'agenda', 'password_requests', 'legal'];
       if (tab && allowed.includes(tab)) return tab as any;
     }
     return 'overview';
@@ -1616,6 +1617,7 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
           { id: 'catalog', label: 'Assistente IA', icon: Pill },
           { id: 'agronomic', label: 'Laudo Agronômico', icon: FileText },
           { id: 'coupons', label: 'Cupons', icon: Ticket },
+          { id: 'soucannabis', label: 'Sou Cannabis', icon: Leaf },
           { id: 'notifications', label: 'Notificações', icon: Bell },
           { id: 'password_requests', label: 'Trocas de Senha', icon: Key },
           { id: 'legal', label: 'Jurídico & LGPD', icon: Scale }
@@ -2939,6 +2941,12 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
             setCouponLinkDestMap={setCouponLinkDestMap}
             showToast={showToast}
           />
+        )}
+
+        {activeTab === 'soucannabis' && (
+          <div className="max-w-5xl mx-auto">
+            <SouCannabisAssociatesView mode="admin" patients={patients} />
+          </div>
         )}
 
         {activeTab === 'notifications' && (

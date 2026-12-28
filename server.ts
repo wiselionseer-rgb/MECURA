@@ -34,7 +34,7 @@ function startServer() {
   // CORS middleware to ensure seamless file uploads and downloads across domains/iframes/mobile
   app.use((req, res, next) => {
     res.header("Access-Control-Allow-Origin", "*");
-    res.header("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, DELETE, OPTIONS");
+    res.header("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS");
     res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization");
     if (req.method === "OPTIONS") {
       return res.sendStatus(200);
@@ -2578,6 +2578,657 @@ Regras:
         success: false,
         error: "Erro ao consultar dados do parceiro. Tente novamente em instantes."
       });
+    }
+  });
+
+  // =========================================================================
+  // SOU CANNABIS — INTEGRAÇÃO OFICIAL DA API DE ASSOCIADOS PARA PARCEIROS
+  // Credenciais OAuth2 (client_id / client_secret) lidas apenas de process.env
+  // =========================================================================
+  const DEFAULT_SOUCANNABIS_API_BASE = "https://kunkserver-associates-production.up.railway.app";
+  const SOUCANNABIS_MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB exatos
+
+  const SOUCANNABIS_REQUIRED_FIELDS = [
+    "name_associate",
+    "lastname_associate",
+    "cpf_associate",
+    "rg_associate",
+    "birthday_associate",
+    "mobile_number",
+    "email_account",
+    "street",
+    "number",
+    "neighborhood",
+    "city",
+    "state",
+    "cep",
+    "marital_status",
+    "nationality",
+    "emiiter_rg_associate"
+  ] as const;
+
+  const SOUCANNABIS_EDITABLE_FIELDS = new Set<string>([
+    ...SOUCANNABIS_REQUIRED_FIELDS,
+    "responsable_type"
+  ]);
+
+  const SOUCANNABIS_PATIENT_FIELDS = [
+    "name_associate",
+    "lastname_associate",
+    "cpf_associate",
+    "rg_associate",
+    "birthday_associate"
+  ] as const;
+
+  const SOUCANNABIS_ALLOWED_FILE_KEYS = new Set<string>([
+    "identity",
+    "proof_of_address",
+    "patient_identity",
+    "prescription",
+    "imported_prescription",
+    "report_indication",
+    "report_evolution",
+    "anvisa"
+  ]);
+
+  const SOUCANNABIS_VALID_RESPONSABLE_TYPES = new Set<string>(["himself", "another", "pet"]);
+
+  let souCannabisTokenCache: { accessToken: string; expiresAt: number } | null = null;
+
+  const getSouCannabisConfig = () => {
+    const rawBase = (process.env.SOUCANNABIS_API_BASE || DEFAULT_SOUCANNABIS_API_BASE).trim().replace(/\/+$/, "");
+    const apiBase = /^https:\/\/[a-z0-9.-]+(?::\d+)?(?:\/.*)?$/i.test(rawBase)
+      ? rawBase
+      : DEFAULT_SOUCANNABIS_API_BASE;
+    const clientId = (process.env.SOUCANNABIS_CLIENT_ID || "").trim();
+    const clientSecret = (process.env.SOUCANNABIS_CLIENT_SECRET || "").trim();
+    return {
+      apiBase,
+      clientId,
+      clientSecret,
+      configured: Boolean(clientId && clientSecret)
+    };
+  };
+
+  const detectAllowedFileType = (buf: Buffer): { mime: string; ext: string } | null => {
+    if (!buf || buf.byteLength < 4) return null;
+    // PDF: %PDF
+    if (buf[0] === 0x25 && buf[1] === 0x50 && buf[2] === 0x44 && buf[3] === 0x46) {
+      return { mime: "application/pdf", ext: ".pdf" };
+    }
+    // PNG: 89 50 4E 47
+    if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+      return { mime: "image/png", ext: ".png" };
+    }
+    // JPEG: FF D8 FF
+    if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+      return { mime: "image/jpeg", ext: ".jpg" };
+    }
+    // GIF: GIF8
+    if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) {
+      return { mime: "image/gif", ext: ".gif" };
+    }
+    return null;
+  };
+
+  const sanitizeUploadFileName = (rawName: string | undefined, fallbackBase: string, ext: string): string => {
+    const base = String(rawName || fallbackBase)
+      .replace(/^.*[\\/]/, "")
+      .replace(/\.[^.]+$/, "")
+      .replace(/[^a-zA-Z0-9_-]/g, "_")
+      .slice(0, 60);
+    return `${base || fallbackBase}${ext}`;
+  };
+
+  const normalizeBirthdayForSouCannabis = (raw: string): string | null => {
+    const v = String(raw || "").trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+      const [y, m, d] = v.split("-");
+      return `${d}/${m}/${y}`;
+    }
+    if (/^\d{2}\/\d{2}\/\d{4}$/.test(v)) {
+      return v;
+    }
+    if (/^\d{8}$/.test(v)) {
+      return `${v.slice(0, 2)}/${v.slice(2, 4)}/${v.slice(4, 8)}`;
+    }
+    return null;
+  };
+
+  const sanitizeHttpsUrl = (url: unknown): string | null => {
+    if (typeof url !== "string") return null;
+    const trimmed = url.trim();
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === "https:") return parsed.toString();
+    } catch {
+      return null;
+    }
+    return null;
+  };
+
+  const mapSouCannabisError = (status: number, body: any): { status: number; code: string; message: string; errors?: any[] } => {
+    const code = typeof body?.code === "string" ? body.code : "";
+    const errors = Array.isArray(body?.errors) ? body.errors : undefined;
+
+    if (status === 429 || code === "rate_limited") {
+      return { status: 429, code: "rate_limited", message: "Limite da API Sou Cannabis atingido (10 requisições/minuto). Aguarde 1 minuto e tente novamente." };
+    }
+    if (code === "email_taken") {
+      return { status: 409, code: "email_taken", message: "Este e-mail já está cadastrado na Sou Cannabis." };
+    }
+    if (code === "associate_in_use") {
+      return { status: 409, code: "associate_in_use", message: "Não é possível excluir: este associado possui pedido ou serviço ativo na Sou Cannabis." };
+    }
+    if (status === 413 || code === "file_too_large") {
+      return { status: 413, code: "file_too_large", message: "Um dos arquivos ultrapassa o limite máximo de 10 MB." };
+    }
+    if (status === 415 || code === "unsupported_media_type") {
+      return { status: 415, code: "unsupported_media_type", message: "Tipo de arquivo não suportado. Envie apenas JPG, PNG, GIF ou PDF legítimos." };
+    }
+    if (code === "invalid_patient") {
+      return { status: 400, code: "invalid_patient", message: "Os dados obrigatórios do paciente dependente/pet estão incompletos ou inválidos.", errors };
+    }
+    if (code === "unknown_field") {
+      return { status: 400, code: "unknown_field", message: body?.message || "Campo ou arquivo não aceito pela API Sou Cannabis.", errors };
+    }
+    if (code === "validation_error") {
+      return { status: 400, code: "validation_error", message: body?.message || "Campos obrigatórios ausentes ou inválidos.", errors };
+    }
+    if (status === 404 || code === "not_found") {
+      return { status: 404, code: "not_found", message: "Associado não encontrado para esta integração." };
+    }
+    if (status === 401) {
+      return { status: 401, code: "unauthorized", message: "Falha na autenticação com a Sou Cannabis. Verifique client_id e client_secret nas variáveis de ambiente." };
+    }
+    if (status === 403) {
+      return { status: 403, code: "forbidden", message: "A credencial configurada não tem permissão (scope) para esta operação." };
+    }
+    if (status >= 500 || code === "directus_error" || code === "term_failed") {
+      return { status: 502, code: code || "upstream_error", message: "A Sou Cannabis não conseguiu salvar o cadastro ou gerar o termo de associação neste momento. Nenhum dado parcial permaneceu salvo; tente novamente." };
+    }
+
+    return {
+      status: status >= 400 ? status : 500,
+      code: code || "soucannabis_error",
+      message: typeof body?.message === "string" && body.message.trim() ? body.message : "Erro ao comunicar com a API da Sou Cannabis.",
+      errors
+    };
+  };
+
+  const getSouCannabisAccessToken = async (forceRefresh = false): Promise<string> => {
+    const cfg = getSouCannabisConfig();
+    if (!cfg.configured) {
+      throw new Error("SOUCANNABIS_NOT_CONFIGURED");
+    }
+
+    if (!forceRefresh && souCannabisTokenCache && Date.now() < souCannabisTokenCache.expiresAt - 60_000) {
+      return souCannabisTokenCache.accessToken;
+    }
+
+    const tokenResp = await fetch(`${cfg.apiBase}/api/external/auth/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        grant_type: "client_credentials",
+        client_id: cfg.clientId,
+        client_secret: cfg.clientSecret
+      }),
+      signal: AbortSignal.timeout(20_000)
+    });
+
+    const tokenJson: any = await tokenResp.json().catch(() => ({}));
+    if (!tokenResp.ok || !tokenJson?.access_token) {
+      souCannabisTokenCache = null;
+      const err: any = new Error(tokenJson?.message || "Falha ao obter token OAuth2 da Sou Cannabis");
+      err.status = tokenResp.status || 401;
+      err.body = tokenJson;
+      throw err;
+    }
+
+    const expiresInSec = Number(tokenJson.expires_in) > 0 ? Number(tokenJson.expires_in) : 3600;
+    souCannabisTokenCache = {
+      accessToken: String(tokenJson.access_token),
+      expiresAt: Date.now() + expiresInSec * 1000
+    };
+    return souCannabisTokenCache.accessToken;
+  };
+
+  const callSouCannabisUpstream = async (
+    upstreamPath: string,
+    buildInit: (token: string) => RequestInit,
+    allowRetry = true
+  ): Promise<{ status: number; ok: boolean; data: any }> => {
+    const cfg = getSouCannabisConfig();
+    const token = await getSouCannabisAccessToken(false);
+    let resp = await fetch(`${cfg.apiBase}${upstreamPath}`, {
+      ...buildInit(token),
+      signal: AbortSignal.timeout(30_000)
+    });
+
+    if (resp.status === 401 && allowRetry) {
+      souCannabisTokenCache = null;
+      const refreshedToken = await getSouCannabisAccessToken(true);
+      resp = await fetch(`${cfg.apiBase}${upstreamPath}`, {
+        ...buildInit(refreshedToken),
+        signal: AbortSignal.timeout(30_000)
+      });
+    }
+
+    const data: any = await resp.json().catch(() => ({}));
+    return { status: resp.status, ok: resp.ok, data };
+  };
+
+  const validateAndNormalizeTextField = (
+    field: string,
+    rawValue: unknown
+  ): { value?: string; error?: string } => {
+    const str = typeof rawValue === "string" || typeof rawValue === "number" ? String(rawValue).trim() : "";
+    if (!str) return { error: "obrigatório" };
+
+    if (field === "cpf_associate") {
+      const digits = str.replace(/\D/g, "");
+      if (digits.length !== 11) return { error: "deve conter exatamente 11 dígitos" };
+      return { value: digits };
+    }
+    if (field === "cep") {
+      const digits = str.replace(/\D/g, "");
+      if (digits.length !== 8) return { error: "deve conter exatamente 8 dígitos" };
+      return { value: digits };
+    }
+    if (field === "state") {
+      const uf = str.toUpperCase();
+      if (!/^[A-Z]{2}$/.test(uf)) return { error: "informe a sigla do estado com 2 letras (ex: SP, GO)" };
+      return { value: uf };
+    }
+    if (field === "birthday_associate") {
+      const normalized = normalizeBirthdayForSouCannabis(str);
+      if (!normalized) return { error: "formato inválido (use DD/MM/AAAA ou AAAA-MM-DD)" };
+      return { value: normalized };
+    }
+    if (field === "mobile_number") {
+      const digits = str.replace(/\D/g, "");
+      if (digits.length < 10 || digits.length > 15) return { error: "informe DDD + número válido" };
+      return { value: digits };
+    }
+    if (field === "email_account") {
+      const lower = str.toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lower)) return { error: "e-mail inválido" };
+      return { value: lower };
+    }
+    if (field === "responsable_type") {
+      if (!SOUCANNABIS_VALID_RESPONSABLE_TYPES.has(str)) {
+        return { error: "deve ser himself, another ou pet" };
+      }
+      return { value: str };
+    }
+    if (str.length > 200) {
+      return { error: "muito longo (máximo 200 caracteres)" };
+    }
+    return { value: str };
+  };
+
+  app.get("/api/soucannabis/status", (_req, res) => {
+    const cfg = getSouCannabisConfig();
+    return res.json({
+      success: true,
+      configured: cfg.configured,
+      apiBase: cfg.apiBase
+    });
+  });
+
+  app.get("/api/soucannabis/associates", async (_req, res) => {
+    try {
+      const cfg = getSouCannabisConfig();
+      if (!cfg.configured) {
+        return res.status(503).json({
+          success: false,
+          code: "not_configured",
+          message: "Integração Sou Cannabis aguardando configuração de SOUCANNABIS_CLIENT_ID e SOUCANNABIS_CLIENT_SECRET nas variáveis de ambiente."
+        });
+      }
+
+      const upstream = await callSouCannabisUpstream("/api/external/associates", (token) => ({
+        method: "GET",
+        headers: { Authorization: `Bearer ${token}` }
+      }));
+
+      if (!upstream.ok) {
+        const mapped = mapSouCannabisError(upstream.status, upstream.data);
+        return res.status(mapped.status).json({ success: false, ...mapped });
+      }
+
+      const associates = Array.isArray(upstream.data?.associates)
+        ? upstream.data.associates.map((item: any) => ({
+            ...item,
+            contract: sanitizeHttpsUrl(item?.contract)
+          }))
+        : [];
+
+      return res.json({ success: true, associates });
+    } catch (err: any) {
+      if (err?.message === "SOUCANNABIS_NOT_CONFIGURED") {
+        return res.status(503).json({ success: false, code: "not_configured", message: "Credenciais da Sou Cannabis não configuradas no servidor." });
+      }
+      const mapped = mapSouCannabisError(err?.status || 502, err?.body);
+      return res.status(mapped.status).json({ success: false, ...mapped });
+    }
+  });
+
+  app.get("/api/soucannabis/associates/:id", async (req, res) => {
+    try {
+      const id = String(req.params.id || "").trim();
+      if (!/^\d+$/.test(id)) {
+        return res.status(400).json({ success: false, code: "validation_error", message: "ID do associado deve ser numérico." });
+      }
+
+      const cfg = getSouCannabisConfig();
+      if (!cfg.configured) {
+        return res.status(503).json({ success: false, code: "not_configured", message: "Credenciais da Sou Cannabis não configuradas no servidor." });
+      }
+
+      const upstream = await callSouCannabisUpstream(`/api/external/associates/${id}`, (token) => ({
+        method: "GET",
+        headers: { Authorization: `Bearer ${token}` }
+      }));
+
+      if (!upstream.ok) {
+        const mapped = mapSouCannabisError(upstream.status, upstream.data);
+        return res.status(mapped.status).json({ success: false, ...mapped });
+      }
+
+      const associate = upstream.data?.associate
+        ? {
+            ...upstream.data.associate,
+            contract: sanitizeHttpsUrl(upstream.data.associate.contract)
+          }
+        : null;
+
+      return res.json({
+        success: true,
+        signed: Boolean(upstream.data?.signed),
+        associate,
+        patient: upstream.data?.patient ?? null,
+        documents: Array.isArray(upstream.data?.documents) ? upstream.data.documents : []
+      });
+    } catch (err: any) {
+      const mapped = mapSouCannabisError(err?.status || 502, err?.body);
+      return res.status(mapped.status).json({ success: false, ...mapped });
+    }
+  });
+
+  app.post("/api/soucannabis/associates", async (req, res) => {
+    try {
+      const cfg = getSouCannabisConfig();
+      if (!cfg.configured) {
+        return res.status(503).json({
+          success: false,
+          code: "not_configured",
+          message: "Integração Sou Cannabis aguardando configuração de SOUCANNABIS_CLIENT_ID e SOUCANNABIS_CLIENT_SECRET nas variáveis de ambiente."
+        });
+      }
+
+      const body = req.body && typeof req.body === "object" ? req.body : {};
+      const fieldsInput = body.fields && typeof body.fields === "object" ? body.fields : body;
+      const filesInput = body.files && typeof body.files === "object" ? body.files : {};
+      const hasPatient = Boolean(body.hasPatient) || fieldsInput.responsable_type === "another" || fieldsInput.responsable_type === "pet";
+
+      const validationErrors: { field: string; message: string }[] = [];
+      const cleanFields: Record<string, string> = {};
+
+      for (const field of SOUCANNABIS_REQUIRED_FIELDS) {
+        const result = validateAndNormalizeTextField(field, fieldsInput[field]);
+        if (result.error || !result.value) {
+          validationErrors.push({ field, message: result.error || "obrigatório" });
+        } else {
+          cleanFields[field] = result.value;
+        }
+      }
+
+      if (fieldsInput.responsable_type !== undefined && fieldsInput.responsable_type !== "") {
+        const respCheck = validateAndNormalizeTextField("responsable_type", fieldsInput.responsable_type);
+        if (respCheck.error || !respCheck.value) {
+          validationErrors.push({ field: "responsable_type", message: respCheck.error || "inválido" });
+        } else {
+          cleanFields.responsable_type = respCheck.value;
+        }
+      } else if (hasPatient) {
+        cleanFields.responsable_type = "another";
+      }
+
+      let cleanPatient: Record<string, string> | null = null;
+      if (hasPatient) {
+        const pInput = body.patient && typeof body.patient === "object" ? body.patient : null;
+        if (!pInput) {
+          validationErrors.push({ field: "patient", message: "dados do paciente são obrigatórios" });
+        } else {
+          cleanPatient = {};
+          for (const pf of SOUCANNABIS_PATIENT_FIELDS) {
+            const pRes = validateAndNormalizeTextField(pf, pInput[pf]);
+            if (pRes.error || !pRes.value) {
+              validationErrors.push({ field: `patient.${pf}`, message: pRes.error || "obrigatório" });
+            } else {
+              cleanPatient[pf] = pRes.value;
+            }
+          }
+        }
+      }
+
+      // Validar arquivos (obrigatórios + opcionais permitidos)
+      const requiredFileKeys = hasPatient
+        ? ["identity", "proof_of_address", "patient_identity"]
+        : ["identity", "proof_of_address"];
+
+      const preparedFiles: { key: string; buffer: Buffer; mime: string; filename: string }[] = [];
+
+      for (const reqKey of requiredFileKeys) {
+        if (!filesInput[reqKey]?.dataBase64) {
+          validationErrors.push({ field: reqKey, message: "arquivo obrigatório" });
+        }
+      }
+
+      if (validationErrors.length > 0) {
+        return res.status(400).json({
+          success: false,
+          code: "validation_error",
+          message: "Verifique os campos obrigatórios antes de enviar o cadastro.",
+          errors: validationErrors
+        });
+      }
+
+      for (const [key, rawFile] of Object.entries<any>(filesInput)) {
+        if (!rawFile || !rawFile.dataBase64) continue;
+        if (!SOUCANNABIS_ALLOWED_FILE_KEYS.has(key)) {
+          return res.status(400).json({
+            success: false,
+            code: "unknown_field",
+            message: `Tipo de anexo não permitido: ${key}`
+          });
+        }
+        if (key === "patient_identity" && !hasPatient) continue;
+
+        const base64Clean = String(rawFile.dataBase64).replace(/^data:[^;]+;base64,/, "").trim();
+        const buffer = Buffer.from(base64Clean, "base64");
+
+        if (buffer.byteLength === 0) {
+          return res.status(400).json({
+            success: false,
+            code: "validation_error",
+            message: `O arquivo "${key}" está vazio.`
+          });
+        }
+        if (buffer.byteLength > SOUCANNABIS_MAX_FILE_BYTES) {
+          return res.status(413).json({
+            success: false,
+            code: "file_too_large",
+            message: `O arquivo "${key}" excede o limite de 10 MB.`
+          });
+        }
+
+        const detected = detectAllowedFileType(buffer);
+        if (!detected) {
+          return res.status(415).json({
+            success: false,
+            code: "unsupported_media_type",
+            message: `O arquivo "${key}" precisa ser um JPG, PNG, GIF ou PDF válido.`
+          });
+        }
+
+        preparedFiles.push({
+          key,
+          buffer,
+          mime: detected.mime,
+          filename: sanitizeUploadFileName(rawFile.name, key, detected.ext)
+        });
+      }
+
+      const buildFormData = () => {
+        const fd = new FormData();
+        for (const [k, v] of Object.entries(cleanFields)) {
+          fd.append(k, v);
+        }
+        if (hasPatient && cleanPatient) {
+          fd.append("patient", JSON.stringify(cleanPatient));
+        }
+        for (const f of preparedFiles) {
+          const blob = new Blob([new Uint8Array(f.buffer)], { type: f.mime });
+          fd.append(f.key, blob, f.filename);
+        }
+        return fd;
+      };
+
+      const upstreamPath = hasPatient ? "/api/external/associates/patient" : "/api/external/associates";
+      const upstream = await callSouCannabisUpstream(upstreamPath, (token) => ({
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: buildFormData()
+      }));
+
+      if (!upstream.ok) {
+        const mapped = mapSouCannabisError(upstream.status, upstream.data);
+        return res.status(mapped.status).json({ success: false, ...mapped });
+      }
+
+      const safeSigningLink = sanitizeHttpsUrl(upstream.data?.term?.signing_link);
+      const safeContractLink = sanitizeHttpsUrl(upstream.data?.associate?.contract);
+
+      return res.status(201).json({
+        success: true,
+        associate: upstream.data?.associate
+          ? { ...upstream.data.associate, contract: safeContractLink }
+          : null,
+        patient: upstream.data?.patient ?? null,
+        documents: Array.isArray(upstream.data?.documents) ? upstream.data.documents : [],
+        term: {
+          signing_link: safeSigningLink,
+          submission_status: upstream.data?.term?.submission_status || "sent"
+        }
+      });
+    } catch (err: any) {
+      const mapped = mapSouCannabisError(err?.status || 502, err?.body);
+      return res.status(mapped.status).json({ success: false, ...mapped });
+    }
+  });
+
+  app.patch("/api/soucannabis/associates/:id", async (req, res) => {
+    try {
+      const id = String(req.params.id || "").trim();
+      if (!/^\d+$/.test(id)) {
+        return res.status(400).json({ success: false, code: "validation_error", message: "ID do associado deve ser numérico." });
+      }
+
+      const cfg = getSouCannabisConfig();
+      if (!cfg.configured) {
+        return res.status(503).json({ success: false, code: "not_configured", message: "Credenciais da Sou Cannabis não configuradas no servidor." });
+      }
+
+      const rawPatch = req.body && typeof req.body === "object" ? req.body : {};
+      const patchPayload: Record<string, string> = {};
+      const validationErrors: { field: string; message: string }[] = [];
+
+      for (const [k, v] of Object.entries(rawPatch)) {
+        if (!SOUCANNABIS_EDITABLE_FIELDS.has(k)) continue;
+        if (v === undefined || v === null || String(v).trim() === "") continue;
+        const checked = validateAndNormalizeTextField(k, v);
+        if (checked.error || !checked.value) {
+          validationErrors.push({ field: k, message: checked.error || "inválido" });
+        } else {
+          patchPayload[k] = checked.value;
+        }
+      }
+
+      if (validationErrors.length > 0) {
+        return res.status(400).json({
+          success: false,
+          code: "validation_error",
+          message: "Alguns campos enviados para edição são inválidos.",
+          errors: validationErrors
+        });
+      }
+
+      if (Object.keys(patchPayload).length === 0) {
+        return res.status(400).json({
+          success: false,
+          code: "validation_error",
+          message: "Informe ao menos um campo permitido para atualizar."
+        });
+      }
+
+      const upstream = await callSouCannabisUpstream(`/api/external/associates/${id}`, (token) => ({
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(patchPayload)
+      }));
+
+      if (!upstream.ok) {
+        const mapped = mapSouCannabisError(upstream.status, upstream.data);
+        return res.status(mapped.status).json({ success: false, ...mapped });
+      }
+
+      return res.json({
+        success: true,
+        associate: upstream.data?.associate ?? null
+      });
+    } catch (err: any) {
+      const mapped = mapSouCannabisError(err?.status || 502, err?.body);
+      return res.status(mapped.status).json({ success: false, ...mapped });
+    }
+  });
+
+  app.delete("/api/soucannabis/associates/:id", async (req, res) => {
+    try {
+      const id = String(req.params.id || "").trim();
+      if (!/^\d+$/.test(id)) {
+        return res.status(400).json({ success: false, code: "validation_error", message: "ID do associado deve ser numérico." });
+      }
+
+      const cfg = getSouCannabisConfig();
+      if (!cfg.configured) {
+        return res.status(503).json({ success: false, code: "not_configured", message: "Credenciais da Sou Cannabis não configuradas no servidor." });
+      }
+
+      const upstream = await callSouCannabisUpstream(`/api/external/associates/${id}`, (token) => ({
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` }
+      }));
+
+      if (!upstream.ok) {
+        const mapped = mapSouCannabisError(upstream.status, upstream.data);
+        return res.status(mapped.status).json({ success: false, ...mapped });
+      }
+
+      return res.json({
+        success: true,
+        id: upstream.data?.id ?? Number(id),
+        patient_id: upstream.data?.patient_id ?? null,
+        term_removed: Boolean(upstream.data?.term_removed)
+      });
+    } catch (err: any) {
+      const mapped = mapSouCannabisError(err?.status || 502, err?.body);
+      return res.status(mapped.status).json({ success: false, ...mapped });
     }
   });
 

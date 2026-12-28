@@ -43,6 +43,7 @@ import {
   Lock
  } from 'lucide-react';
 import { LegalInfoModal } from '../components/LegalInfoModal';
+import { SouCannabisAssociatesView } from '../components/SouCannabisAssociatesView';
 import { INSTITUTIONAL_INFO } from '../data/legalAndPrivacy';
 import { calculateServicesTotal, formatServicesSummary } from '../data/servicesCatalog';
 import { calculateAffiliateCommission } from '../utils/commissionCalculator';
@@ -579,6 +580,7 @@ export function DashboardScreen() {
   const [showAllHighlightsModal, setShowAllHighlightsModal] = useState(false);
   const [openedFromHighlights, setOpenedFromHighlights] = useState(false);
   const [showLegalModal, setShowLegalModal] = useState(false);
+  const [showSouCannabisModal, setShowSouCannabisModal] = useState(false);
   const [legalModalTab, setLegalModalTab] = useState<'conselhos' | 'parecer' | 'privacidade' | 'termos' | 'empresa'>('conselhos');
 
   const openLegalModalWithTab = (tab: 'conselhos' | 'parecer' | 'privacidade' | 'termos' | 'empresa') => {
@@ -1313,247 +1315,284 @@ export function DashboardScreen() {
           </div>
         </section>
 
-        {/* Destaques (Promo Cards) */}
-        <section>
-          <div className="flex items-center justify-between mb-4 px-1">
+        {/* Destaques & Atalhos Conectados */}
+        <section className="space-y-3.5">
+          <div className="flex items-center justify-between px-1">
             <h3 className="text-[18px] font-serif font-bold text-white tracking-tight">Destaques</h3>
-            <button 
+            <button
               type="button"
               onClick={() => setShowAllHighlightsModal(true)}
-              className="text-[12px] font-medium text-[#8A8A9E] flex items-center gap-1 cursor-pointer hover:text-mecura-neon transition-colors group outline-none"
+              className="text-[12px] font-medium text-[#9A9AB0] flex items-center gap-1 cursor-pointer hover:text-mecura-neon transition-colors group outline-none whitespace-nowrap shrink-0"
             >
               <span>Ver todos</span>
-              <ChevronRight className="w-3.5 h-3.5 text-mecura-neon group-hover:translate-x-0.5 transition-transform"/>
+              <ChevronRight className="w-3.5 h-3.5 text-mecura-neon group-hover:translate-x-0.5 transition-transform" />
             </button>
           </div>
-          
-          <div className="grid grid-cols-2 gap-4">
-            {/* Card 1: Farmácia */}
-            <motion.button 
+
+          <div className="grid grid-cols-2 gap-3.5 items-stretch">
+            {/* Card 1: Farmácia Oficial */}
+            <motion.button
+              type="button"
               variants={itemVariants}
-              whileHover={{ y: -6, scale: 1.02 }}
-              whileTap={{ scale: 0.96 }}
-              transition={{ type: "spring", stiffness: 400, damping: 22 }}
+              whileHover={{ y: -3 }}
+              whileTap={{ scale: 0.98 }}
+              transition={{ duration: 0.18 }}
               onClick={() => navigate('/pharmacy')}
-              className="flex flex-col bg-[#12121A] border border-white/5 hover:border-mecura-neon/40 rounded-[28px] p-4 text-left group hover:bg-[#1A1A24] transition-all shadow-[0_4px_15px_rgba(0,0,0,0.4)] hover:shadow-[0_0_25px_rgba(166,255,0,0.2)] relative overflow-hidden outline-none cursor-pointer"
+              className="flex flex-col bg-[#12121A] border border-white/[0.08] hover:border-mecura-neon/35 rounded-[24px] p-4 text-left group hover:bg-[#171722] transition-colors relative overflow-hidden outline-none cursor-pointer h-full"
             >
-              <div className="absolute top-0 right-0 w-24 h-24 bg-mecura-neon/10 blur-[30px] rounded-full pointer-events-none group-hover:bg-mecura-neon/20 transition-all duration-700" />
-              <div className="absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-1000 bg-gradient-to-r from-transparent via-white/5 to-transparent pointer-events-none" />
-              
-              <div className="w-full h-32 bg-[#1A1A24] rounded-[20px] mb-4 flex items-center justify-center border border-white/5 group-hover:border-mecura-neon/30 transition-colors overflow-hidden relative shadow-inner">
-                <div className="absolute inset-0 bg-radial from-mecura-neon/10 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-                <motion.div
-                  animate={{ y: [0, -4, 0] }}
-                  transition={{ repeat: Infinity, duration: 3.2, ease: "easeInOut" }}
-                  className="relative z-10 flex items-center justify-center"
-                >
-                  <Package className="w-12 h-12 text-[#8A8A9E] group-hover:text-mecura-neon transition-colors group-hover:scale-110 duration-500" strokeWidth={1.2} />
-                </motion.div>
+              <div className="w-full h-24 bg-[#181823] rounded-[16px] mb-3.5 flex items-center justify-center border border-white/[0.05] group-hover:border-mecura-neon/25 transition-colors">
+                <Package className="w-9 h-9 text-[#9A9AB0] group-hover:text-mecura-neon transition-colors" strokeWidth={1.4} />
               </div>
 
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[9px] font-bold text-mecura-neon/90 uppercase tracking-wider flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-mecura-neon animate-pulse" />
-                  Receita Médica
-                </span>
-                <ArrowUpRight className="w-3.5 h-3.5 text-[#8A8A9E] opacity-0 group-hover:opacity-100 group-hover:text-mecura-neon transition-all -translate-x-1 group-hover:translate-x-0" />
+              <div className="flex items-center justify-between gap-1 mb-1">
+                <span className="text-[11px] font-medium text-mecura-neon/90 truncate">Receita Médica</span>
+                <ArrowUpRight className="w-3.5 h-3.5 text-[#7A7A90] group-hover:text-mecura-neon transition-colors shrink-0" />
               </div>
 
-              <h4 className="text-[14px] font-bold text-white mb-1 tracking-tight group-hover:text-mecura-neon transition-colors">Farmácia Oficial</h4>
-              <p className="text-[11px] text-[#8A8A9E] leading-tight">Apenas medicamentos prescritos na sua consulta.</p>
+              <h4 className="text-[14px] font-bold text-white mb-1 tracking-tight group-hover:text-mecura-neon transition-colors leading-snug">
+                Farmácia Oficial
+              </h4>
+              <p className="text-[11px] text-[#8E8EA4] leading-relaxed">
+                Medicamentos prescritos na sua consulta.
+              </p>
             </motion.button>
 
-            {/* Card 2: Premium */}
+            {/* Card 2: Mecura Premium VIP / Agendamento */}
             {!pagamento_premium ? (
-              <motion.button 
+              <motion.button
+                type="button"
                 variants={itemVariants}
-                whileHover={{ y: -6, scale: 1.02 }}
-                whileTap={{ scale: 0.96 }}
-                transition={{ type: "spring", stiffness: 400, damping: 22 }}
+                whileHover={{ y: -3 }}
+                whileTap={{ scale: 0.98 }}
+                transition={{ duration: 0.18 }}
                 onClick={() => navigate('/premium-checkout')}
-                className="flex flex-col bg-[#12121A] border border-[#A6FF00]/30 hover:border-[#A6FF00]/70 rounded-[28px] p-4 text-left group hover:bg-[#1A1A24] transition-all shadow-[0_0_20px_rgba(166,255,0,0.18)] hover:shadow-[0_0_35px_rgba(166,255,0,0.4)] relative overflow-hidden outline-none cursor-pointer"
+                className="flex flex-col bg-[#12121A] border border-mecura-neon/30 hover:border-mecura-neon/60 rounded-[24px] p-4 text-left group hover:bg-[#171722] transition-colors relative overflow-hidden outline-none cursor-pointer h-full"
               >
-                <div className="absolute top-0 right-0 w-28 h-28 bg-[#A6FF00]/15 blur-[35px] rounded-full pointer-events-none group-hover:bg-[#A6FF00]/30 transition-all duration-700" />
-                <div className="absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-1000 bg-gradient-to-r from-transparent via-[#A6FF00]/10 to-transparent pointer-events-none" />
-                
-                <div className="w-full h-32 bg-gradient-to-br from-[#1A1A24] to-[#12121A] rounded-[20px] mb-4 flex flex-col items-center justify-center border border-[#A6FF00]/20 group-hover:border-[#A6FF00]/50 transition-colors overflow-hidden relative shadow-inner">
-                  <div className="absolute inset-0 bg-radial from-[#A6FF00]/15 via-transparent to-transparent opacity-50 group-hover:opacity-100 transition-opacity duration-500" />
-                  <motion.div
-                    animate={{ y: [0, -4, 0], scale: [1, 1.02, 1] }}
-                    transition={{ repeat: Infinity, duration: 2.8, ease: "easeInOut" }}
-                    className="relative z-10 flex items-center justify-center"
-                  >
-                    <ShieldCheck className="w-12 h-12 text-[#A6FF00] group-hover:scale-110 duration-500 drop-shadow-[0_0_12px_rgba(166,255,0,0.4)]" strokeWidth={1.3} />
-                  </motion.div>
-                  <div className="absolute bottom-3 flex -space-x-1.5 items-center z-10">
-                    <div className="w-5 h-5 rounded-full bg-[#1A1A24] border border-[#A6FF00]/30 flex items-center justify-center text-[9px] shadow-sm">👨‍⚕️</div>
-                    <div className="w-5 h-5 rounded-full bg-[#A6FF00]/20 border border-[#A6FF00]/50 flex items-center justify-center text-[8px] font-bold text-[#A6FF00] shadow-[0_0_8px_rgba(166,255,0,0.4)] animate-pulse">+</div>
-                  </div>
+                <div className="w-full h-24 bg-[#171B16] rounded-[16px] mb-3.5 flex items-center justify-center border border-mecura-neon/20 group-hover:border-mecura-neon/40 transition-colors">
+                  <ShieldCheck className="w-9 h-9 text-mecura-neon transition-transform group-hover:scale-105" strokeWidth={1.5} />
                 </div>
 
-                <div className="flex items-center justify-between mb-1.5">
-                  <div className="flex items-center gap-1.5 bg-[#A6FF00]/10 px-2 py-0.5 rounded-full border border-[#A6FF00]/30 shadow-[0_0_10px_rgba(166,255,0,0.15)]">
-                    <Star className="w-3 h-3 text-[#A6FF00] fill-[#A6FF00] animate-pulse" />
-                    <span className="text-[9px] font-bold text-[#A6FF00] uppercase tracking-wider">Acesso VIP</span>
-                  </div>
-                  <ArrowUpRight className="w-3.5 h-3.5 text-[#A6FF00] opacity-0 group-hover:opacity-100 transition-all -translate-x-1 group-hover:translate-x-0" />
+                <div className="flex items-center justify-between gap-1 mb-1">
+                  <span className="text-[11px] font-semibold text-mecura-neon truncate">Acesso VIP</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-mecura-neon/80 group-hover:text-mecura-neon transition-colors shrink-0" />
                 </div>
 
-                <h4 className="text-[14px] font-bold text-white mb-1 tracking-tight group-hover:text-[#A6FF00] transition-colors">Mecura Premium VIP</h4>
-                <p className="text-[11px] text-[#8A8A9E] leading-tight">Vídeo + 90d + Laudos HC, Psicomotor e Agronômico</p>
+                <h4 className="text-[14px] font-bold text-white mb-1 tracking-tight group-hover:text-mecura-neon transition-colors leading-snug">
+                  Mecura Premium VIP
+                </h4>
+                <p className="text-[11px] text-[#8E8EA4] leading-relaxed">
+                  Vídeo, 90d e laudos HC, Psicomotor e Agronômico.
+                </p>
               </motion.button>
             ) : scheduledConsultation ? (
-              <motion.div 
+              <motion.div
                 variants={itemVariants}
-                whileHover={{ y: -4 }}
-                transition={{ type: "spring", stiffness: 400, damping: 22 }}
-                className="flex flex-col bg-[#12121A] border border-[#A6FF00]/30 rounded-[28px] p-4 text-left shadow-[0_0_20px_rgba(166,255,0,0.15)] relative overflow-hidden h-full"
+                className="flex flex-col bg-[#12121A] border border-mecura-neon/30 rounded-[24px] p-4 text-left relative overflow-hidden h-full"
               >
-                <div className="absolute top-0 right-0 w-24 h-24 bg-[#A6FF00]/10 blur-[30px] rounded-full pointer-events-none" />
-                <div className="flex items-center gap-1.5 mb-2 mt-1 bg-[#A6FF00]/10 px-2 py-0.5 rounded-full border border-[#A6FF00]/30 w-fit">
-                  <Star className="w-3 h-3 text-[#A6FF00] fill-[#A6FF00]" />
-                  <span className="text-[9px] font-bold text-[#A6FF00] uppercase tracking-wider">Acesso VIP</span>
-                </div>
-                <h4 className="text-[15px] font-bold text-white mb-4 tracking-tight">Consulta Agendada</h4>
-                
-                <div className="space-y-2.5 flex-1 flex flex-col justify-end">
-                  <div className="flex items-center gap-3 bg-[#1A1A24] p-3 rounded-xl border border-white/5">
-                    <Calendar className="w-4 h-4 text-[#A6FF00]" />
-                    <span className="text-[12px] font-bold text-white">{(scheduledConsultation?.date || '').split('-').reverse().join('/')}</span>
+                <span className="text-[11px] font-semibold text-mecura-neon mb-1">Acesso VIP</span>
+                <h4 className="text-[14px] font-bold text-white mb-3 tracking-tight">Consulta Agendada</h4>
+
+                <div className="space-y-2 mt-auto">
+                  <div className="flex items-center gap-2.5 bg-[#181823] px-3 py-2 rounded-xl border border-white/[0.06]">
+                    <Calendar className="w-3.5 h-3.5 text-mecura-neon shrink-0" />
+                    <span className="text-[12px] font-semibold text-white tabular-nums">
+                      {(scheduledConsultation?.date || '').split('-').reverse().join('/')}
+                    </span>
                   </div>
-                  <div className="flex items-center gap-3 bg-[#1A1A24] p-3 rounded-xl border border-white/5">
-                    <Clock className="w-4 h-4 text-[#A6FF00]" />
-                    <span className="text-[12px] font-bold text-white">{scheduledConsultation.time}</span>
+                  <div className="flex items-center gap-2.5 bg-[#181823] px-3 py-2 rounded-xl border border-white/[0.06]">
+                    <Clock className="w-3.5 h-3.5 text-mecura-neon shrink-0" />
+                    <span className="text-[12px] font-semibold text-white tabular-nums">
+                      {scheduledConsultation.time}
+                    </span>
                   </div>
                 </div>
               </motion.div>
             ) : (
-              <motion.button 
+              <motion.button
+                type="button"
                 variants={itemVariants}
-                whileHover={{ y: -6, scale: 1.02 }}
-                whileTap={{ scale: 0.96 }}
-                transition={{ type: "spring", stiffness: 400, damping: 22 }}
+                whileHover={{ y: -3 }}
+                whileTap={{ scale: 0.98 }}
+                transition={{ duration: 0.18 }}
                 onClick={() => navigate('/scheduling')}
-                className="flex flex-col bg-[#12121A] border border-[#A6FF00]/30 hover:border-[#A6FF00]/70 rounded-[28px] p-4 text-left group hover:bg-[#1A1A24] hover:border-[#A6FF00]/40 transition-all shadow-[0_0_20px_rgba(166,255,0,0.18)] hover:shadow-[0_0_35px_rgba(166,255,0,0.4)] relative overflow-hidden outline-none cursor-pointer"
+                className="flex flex-col bg-[#12121A] border border-mecura-neon/30 hover:border-mecura-neon/60 rounded-[24px] p-4 text-left group hover:bg-[#171722] transition-colors relative overflow-hidden outline-none cursor-pointer h-full"
               >
-                <div className="absolute top-0 right-0 w-24 h-24 bg-[#A6FF00]/10 blur-[30px] rounded-full pointer-events-none" />
-                <div className="w-full h-32 bg-gradient-to-br from-[#1A1A24] to-[#12121A] rounded-[20px] mb-4 flex flex-col items-center justify-center border border-[#A6FF00]/10 group-hover:border-[#A6FF00]/30 transition-colors overflow-hidden relative">
-                  <Calendar className="w-12 h-12 text-[#A6FF00] group-hover:scale-110 duration-500 relative z-10" strokeWidth={1} />
+                <div className="w-full h-24 bg-[#171B16] rounded-[16px] mb-3.5 flex items-center justify-center border border-mecura-neon/20 group-hover:border-mecura-neon/40 transition-colors">
+                  <Calendar className="w-9 h-9 text-mecura-neon transition-transform group-hover:scale-105" strokeWidth={1.4} />
                 </div>
-                <div className="flex items-center justify-between mb-1">
-                  <div className="flex items-center gap-1">
-                    <Star className="w-3 h-3 text-[#A6FF00] fill-[#A6FF00]" />
-                    <span className="text-[9px] font-bold text-[#A6FF00] uppercase tracking-wider">Acesso VIP</span>
-                  </div>
-                  <ArrowUpRight className="w-3.5 h-3.5 text-[#A6FF00] opacity-0 group-hover:opacity-100 transition-all -translate-x-1 group-hover:translate-x-0" />
+
+                <div className="flex items-center justify-between gap-1 mb-1">
+                  <span className="text-[11px] font-semibold text-mecura-neon truncate">Acesso VIP</span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-mecura-neon/80 group-hover:text-mecura-neon transition-colors shrink-0" />
                 </div>
-                <h4 className="text-[14px] font-bold text-white mb-1 tracking-tight">Agendar Retorno</h4>
-                <p className="text-[11px] text-[#8A8A9E] leading-tight">Marque sua consulta por vídeo.</p>
+
+                <h4 className="text-[14px] font-bold text-white mb-1 tracking-tight group-hover:text-mecura-neon transition-colors leading-snug">
+                  Agendar Retorno
+                </h4>
+                <p className="text-[11px] text-[#8E8EA4] leading-relaxed">
+                  Marque sua consulta por vídeo.
+                </p>
               </motion.button>
             )}
           </div>
-        </section>
 
-        {/* Extras (Indication) */}
-        <section>
-          <motion.div 
-            onClick={() => setShowReferralModal(true)}
-            variants={itemVariants}
-            whileHover={{ y: -4, scale: 1.015 }}
-            whileTap={{ scale: 0.98 }}
-            transition={{ type: "spring", stiffness: 400, damping: 25 }}
-            className="flex items-center justify-between p-5 rounded-[24px] bg-[#12121A] border border-white/5 hover:border-mecura-neon/30 hover:bg-[#1A1A24] cursor-pointer group transition-all shadow-[0_4px_15px_rgba(0,0,0,0.3)] hover:shadow-[0_0_25px_rgba(166,255,0,0.15)] relative overflow-hidden"
-          >
-            <div className="absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-1000 bg-gradient-to-r from-transparent via-mecura-neon/5 to-transparent pointer-events-none" />
-            
-            <div className="flex items-center gap-4 relative z-10">
-              <motion.div 
-                whileHover={{ rotate: [0, -12, 12, -6, 6, 0] }}
-                transition={{ duration: 0.5 }}
-                className="w-11 h-11 rounded-2xl bg-mecura-neon/10 border border-mecura-neon/20 flex items-center justify-center shadow-[0_0_15px_rgba(166,255,0,0.15)] group-hover:bg-mecura-neon/20 group-hover:scale-105 transition-all"
-              >
-                <Gift className="w-5 h-5 text-mecura-neon" />
-              </motion.div>
-              <div className="flex flex-col">
-                <span className="text-[14px] font-bold text-white tracking-tight group-hover:text-mecura-neon transition-colors">Indique um amigo</span>
-                <span className="text-[11px] text-[#8A8A9E] flex items-center gap-1.5 mt-0.5">
-                  E ganhe até <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-mecura-neon/15 text-mecura-neon font-bold text-[10px] border border-mecura-neon/30 shadow-[0_0_10px_rgba(166,255,0,0.2)] animate-pulse">R$ 50 OFF</span> em desconto
-                </span>
+          {/* Lista Conectada: Sou Cannabis + Indique um Amigo */}
+          <div className="rounded-[24px] bg-[#12121A] border border-white/[0.08] overflow-hidden divide-y divide-white/[0.06]">
+            {/* Item 1: Cadastro Sou Cannabis */}
+            <button
+              type="button"
+              onClick={() => setShowSouCannabisModal(true)}
+              className="w-full min-h-[72px] flex items-center justify-between gap-3.5 px-4 py-4 text-left hover:bg-[#171F1B] active:bg-[#1A2520] transition-colors cursor-pointer group outline-none"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-400/25 flex items-center justify-center shrink-0 group-hover:border-emerald-400/50 transition-colors">
+                  <Leaf className="w-5 h-5 text-emerald-400" strokeWidth={1.8} />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-[11px] text-emerald-400 font-medium leading-none mb-1">
+                    <span>Associação Parceira</span>
+                    <span aria-hidden="true" className="text-emerald-400/50">·</span>
+                    <span className="text-[#8E8EA4] font-normal">Cadastro Oficial</span>
+                  </div>
+                  <div className="text-[14px] font-bold text-white tracking-tight group-hover:text-emerald-300 transition-colors truncate">
+                    Sou Cannabis
+                  </div>
+                  <p className="text-[11px] text-[#8E8EA4] mt-0.5 truncate">
+                    Envie seus documentos e assine o termo de associado
+                  </p>
+                </div>
               </div>
+              <ChevronRight className="w-5 h-5 text-[#7A7A90] group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-all shrink-0" />
+            </button>
+
+            {/* Sub-row conectada: Pangaia + Sequoia */}
+            <div className="grid grid-cols-2 divide-x divide-white/[0.06]">
+              <a
+                href="https://pangaia.d9pro.com/cadastro/?g=uuu108"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[60px] flex items-center justify-between gap-2.5 px-4 py-3 text-left hover:bg-[#171F1B] active:bg-[#1A2520] transition-colors group outline-none"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-400/20 flex items-center justify-center shrink-0 group-hover:border-emerald-400/45 transition-colors">
+                    <Sprout className="w-4 h-4 text-emerald-400" strokeWidth={1.8} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-bold text-white tracking-tight group-hover:text-emerald-300 transition-colors truncate">
+                      Pangaia
+                    </div>
+                    <div className="text-[11px] text-[#8E8EA4] truncate">Cadastro</div>
+                  </div>
+                </div>
+                <ArrowUpRight className="w-4 h-4 text-[#7A7A90] group-hover:text-emerald-400 transition-colors shrink-0" />
+              </a>
+
+              <a
+                href="https://sequoia.esteio.app/inscricao/#cvdhmb4d"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[60px] flex items-center justify-between gap-2.5 px-4 py-3 text-left hover:bg-[#171F1B] active:bg-[#1A2520] transition-colors group outline-none"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-400/20 flex items-center justify-center shrink-0 group-hover:border-emerald-400/45 transition-colors">
+                    <Leaf className="w-4 h-4 text-emerald-400" strokeWidth={1.8} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-bold text-white tracking-tight group-hover:text-emerald-300 transition-colors truncate">
+                      Sequoia
+                    </div>
+                    <div className="text-[11px] text-[#8E8EA4] truncate">Inscrição</div>
+                  </div>
+                </div>
+                <ArrowUpRight className="w-4 h-4 text-[#7A7A90] group-hover:text-emerald-400 transition-colors shrink-0" />
+              </a>
             </div>
-            <ChevronRight className="w-5 h-5 text-[#8A8A9E] group-hover:text-mecura-neon group-hover:translate-x-1.5 transition-all relative z-10" />
-          </motion.div>
+
+            {/* Item 2: Indique um amigo */}
+            <button
+              type="button"
+              onClick={() => setShowReferralModal(true)}
+              className="w-full min-h-[68px] flex items-center justify-between gap-3.5 px-4 py-4 text-left hover:bg-[#171722] active:bg-[#1C1C29] transition-colors cursor-pointer group outline-none"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-11 h-11 rounded-2xl bg-mecura-neon/10 border border-mecura-neon/20 flex items-center justify-center shrink-0 group-hover:border-mecura-neon/45 transition-colors">
+                  <Gift className="w-5 h-5 text-mecura-neon" strokeWidth={1.8} />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[14px] font-bold text-white tracking-tight group-hover:text-mecura-neon transition-colors truncate">
+                    Indique um amigo
+                  </div>
+                  <p className="text-[11px] text-[#8E8EA4] mt-0.5 truncate">
+                    Ganhe até <span className="text-mecura-neon font-semibold tabular-nums">R$ 50 OFF</span> em desconto na consulta
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="w-5 h-5 text-[#7A7A90] group-hover:text-mecura-neon group-hover:translate-x-0.5 transition-all shrink-0" />
+            </button>
+          </div>
         </section>
 
         {/* Institutional & Legal / LGPD Transparency Section */}
-        <section className="pt-2">
-          <motion.div
-            variants={itemVariants}
-            className="p-5 rounded-[28px] bg-gradient-to-b from-[#14141E] to-[#0D0D14] border border-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.4)] relative overflow-hidden"
-          >
-            {/* Subtle glow */}
-            <div className="absolute top-0 right-0 w-32 h-32 bg-mecura-neon/5 blur-[40px] rounded-full pointer-events-none" />
-
-            <div className="flex items-start justify-between gap-3 mb-3.5 relative z-10">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-mecura-neon/10 border border-mecura-neon/30 flex items-center justify-center shrink-0 shadow-[0_0_12px_rgba(166,255,0,0.15)]">
-                  <Scale className="w-5 h-5 text-mecura-neon" />
+        <section className="pb-20">
+          <div className="rounded-[24px] bg-[#12121A] border border-white/[0.08] p-4 sm:p-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center shrink-0">
+                  <Scale className="w-4.5 h-4.5 text-mecura-neon" strokeWidth={1.7} />
                 </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h4 className="text-[14px] font-bold text-white tracking-tight leading-tight">
-                      {INSTITUTIONAL_INFO.companyName}
-                    </h4>
-                    <span className="text-[8px] font-bold uppercase tracking-wider text-mecura-neon bg-mecura-neon/10 px-1.5 py-0.5 rounded-full border border-mecura-neon/20">
-                      Conformidade
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-[#8A8A9E] mt-0.5 font-mono">
-                    CNPJ: <strong className="text-white font-medium">{INSTITUTIONAL_INFO.cnpj}</strong>
+                <div className="min-w-0">
+                  <h4 className="text-[14px] font-bold text-white tracking-tight truncate">
+                    {INSTITUTIONAL_INFO.companyName}
+                  </h4>
+                  <p className="text-[11px] text-[#8E8EA4] mt-0.5 truncate tabular-nums">
+                    CNPJ {INSTITUTIONAL_INFO.cnpj} <span aria-hidden="true">·</span> Conformidade LGPD
                   </p>
                 </div>
               </div>
 
               <button
+                type="button"
                 onClick={() => navigate('/legal')}
-                className="text-[11px] text-mecura-neon hover:underline font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+                className="text-[12px] text-mecura-neon hover:underline font-semibold flex items-center gap-0.5 cursor-pointer whitespace-nowrap shrink-0 min-h-[40px] pl-2"
               >
                 <span>Ver tudo</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            <p className="text-[11px] text-[#9A9AB0] leading-relaxed mb-3.5 relative z-10">
-              Amparo técnico-jurídico sob o <strong>Parecer de Resguardo do Dr. Max Warner Santos Souza (OAB/MG 154.052)</strong>, jurisprudência do STJ para autocultivo medicinal e conformidade estrita com a LGPD (Lei nº 13.709/2018).
+            <p className="text-[12px] text-[#9A9AB0] leading-relaxed">
+              Amparo técnico-jurídico sob o <strong className="text-white/90 font-semibold">Parecer do Dr. Max Warner Santos Souza (OAB/MG 154.052)</strong>, jurisprudência do STJ e conformidade com a LGPD.
             </p>
 
-            {/* Quick Action Pills */}
-            <div className="grid grid-cols-3 gap-2 relative z-10 pt-1 border-t border-white/5">
+            <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/[0.06]">
               <button
+                type="button"
                 onClick={() => openLegalModalWithTab('parecer')}
-                className="py-2 px-2 rounded-xl bg-white/5 hover:bg-white/10 hover:border-mecura-neon/30 border border-white/5 text-[11px] font-medium text-white/90 hover:text-white transition-all text-center cursor-pointer truncate flex items-center justify-center gap-1.5"
+                className="min-h-[44px] px-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.06] text-[11px] font-medium text-white/90 hover:text-white transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
                 <ShieldCheck className="w-3.5 h-3.5 text-mecura-neon shrink-0" />
-                <span className="truncate">Parecer Jurídico</span>
+                <span className="truncate">Parecer</span>
               </button>
 
               <button
+                type="button"
                 onClick={() => openLegalModalWithTab('privacidade')}
-                className="py-2 px-2 rounded-xl bg-white/5 hover:bg-white/10 hover:border-mecura-neon/30 border border-white/5 text-[11px] font-medium text-white/90 hover:text-white transition-all text-center cursor-pointer truncate flex items-center justify-center gap-1.5"
+                className="min-h-[44px] px-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.06] text-[11px] font-medium text-white/90 hover:text-white transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
-                <Lock className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-                <span className="truncate">Privacidade LGPD</span>
+                <Lock className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                <span className="truncate">LGPD</span>
               </button>
 
               <button
+                type="button"
                 onClick={() => openLegalModalWithTab('termos')}
-                className="py-2 px-2 rounded-xl bg-white/5 hover:bg-white/10 hover:border-mecura-neon/30 border border-white/5 text-[11px] font-medium text-white/90 hover:text-white transition-all text-center cursor-pointer truncate flex items-center justify-center gap-1.5"
+                className="min-h-[44px] px-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.06] text-[11px] font-medium text-white/90 hover:text-white transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
               >
                 <FileText className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span className="truncate">Termos de Uso</span>
+                <span className="truncate">Termos</span>
               </button>
             </div>
-          </motion.div>
+          </div>
         </section>
 
       </motion.div>
@@ -1687,6 +1726,70 @@ export function DashboardScreen() {
                     Acesso exclusivo aos medicamentos prescritos individualmente pelo médico na sua consulta.
                   </p>
                 </div>
+              </div>
+
+              {/* Item 1.5: Cadastro Sou Cannabis */}
+              <div
+                onClick={() => {
+                  setShowAllHighlightsModal(false);
+                  setShowSouCannabisModal(true);
+                }}
+                className="p-3.5 rounded-[18px] bg-[#161622] hover:bg-[#17211C] border border-emerald-500/20 hover:border-emerald-400/50 transition-all cursor-pointer group flex items-start gap-3 shadow-sm"
+              >
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-400/25 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <Leaf className="w-4.5 h-4.5 text-emerald-400" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between mb-0.5">
+                    <span className="text-[10px] font-medium text-emerald-400">
+                      Associação Nacional Parceira
+                    </span>
+                    <ArrowUpRight className="w-3.5 h-3.5 text-[#8A8A9E] group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-all" />
+                  </div>
+                  <h4 className="text-[13px] font-bold text-white group-hover:text-emerald-300 transition-colors truncate">Cadastro Sou Cannabis</h4>
+                  <p className="text-[11px] text-[#8A8A9E] mt-0.5 leading-snug line-clamp-2">
+                    Faça seu cadastro oficial de associado, envie seus documentos e assine o termo.
+                  </p>
+                </div>
+              </div>
+
+              {/* Item 1.6: Pangaia e Sequoia */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <a
+                  href="https://pangaia.d9pro.com/cadastro/?g=uuu108"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="p-3 rounded-[18px] bg-[#161622] hover:bg-[#17211C] border border-emerald-500/20 hover:border-emerald-400/50 transition-all group flex items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-400/25 flex items-center justify-center shrink-0">
+                      <Sprout className="w-4 h-4 text-emerald-400" />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-[12px] font-bold text-white group-hover:text-emerald-300 truncate">Pangaia</h4>
+                      <p className="text-[10px] text-[#8A8A9E] truncate">Cadastro parceiro</p>
+                    </div>
+                  </div>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-[#8A8A9E] group-hover:text-emerald-400 shrink-0" />
+                </a>
+
+                <a
+                  href="https://sequoia.esteio.app/inscricao/#cvdhmb4d"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="p-3 rounded-[18px] bg-[#161622] hover:bg-[#17211C] border border-emerald-500/20 hover:border-emerald-400/50 transition-all group flex items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-400/25 flex items-center justify-center shrink-0">
+                      <Leaf className="w-4 h-4 text-emerald-400" />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-[12px] font-bold text-white group-hover:text-emerald-300 truncate">Sequoia</h4>
+                      <p className="text-[10px] text-[#8A8A9E] truncate">Inscrição parceira</p>
+                    </div>
+                  </div>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-[#8A8A9E] group-hover:text-emerald-400 shrink-0" />
+                </a>
               </div>
 
               {/* Item 2: Mecura Premium VIP */}
@@ -1871,7 +1974,7 @@ export function DashboardScreen() {
       )}
 
       {/* Mariana Chat - Only visible when modals are closed */}
-      {!showAllHighlightsModal && !promoModal && !showReferralModal && !showLegalModal && <AdvisorChatWidget />}
+      {!showAllHighlightsModal && !promoModal && !showReferralModal && !showLegalModal && !showSouCannabisModal && <AdvisorChatWidget />}
       
       <ReferralModal isOpen={showReferralModal} onClose={() => setShowReferralModal(false)} />
       
@@ -1880,6 +1983,25 @@ export function DashboardScreen() {
         onClose={() => setShowLegalModal(false)} 
         initialTab={legalModalTab} 
       />
+
+      {/* Modal de Cadastro Sou Cannabis */}
+      {showSouCannabisModal && (
+        <div className="fixed inset-0 z-[95] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+          <div className="bg-[#0A0A0F] border border-emerald-500/30 rounded-3xl max-w-3xl w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 shadow-2xl">
+            <SouCannabisAssociatesView
+              mode="patient"
+              defaultPatient={{
+                name: myQueueEntry?.patientName || userName || '',
+                cpf: myQueueEntry?.cpf || userCpf || '',
+                birthDate: myQueueEntry?.birthDate || userBirthDate || '',
+                phone: myQueueEntry?.phone || userPhone || '',
+                email: myQueueEntry?.email || auth.currentUser?.email || userEmail || ''
+              }}
+              onClose={() => setShowSouCannabisModal(false)}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

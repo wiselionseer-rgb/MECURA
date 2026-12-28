@@ -53,8 +53,495 @@ var firebase_applet_config_default = {
   measurementId: ""
 };
 
+// src/data/servicesCatalog.ts
+var INDIVIDUAL_SERVICES = [
+  {
+    id: "consulta_essencial",
+    category: "medicina",
+    categoryLabel: "Medicina",
+    name: "Consulta M\xE9dica Inicial",
+    shortName: "Consulta + Receitas + Laudo Inicial",
+    subtitle: "Acompanhamento de 30 dias \xB7 Receita Nacional e Importada + Laudo Inicial",
+    description: "Avalia\xE7\xE3o m\xE9dica individual por telemedicina com acompanhamento m\xE9dico de 30 dias. Havendo indica\xE7\xE3o cl\xEDnica, inclui emiss\xE3o de Receita Nacional (associa\xE7\xF5es brasileiras), Receita Importada ICP-Brasil (EUA/ANVISA), Laudo M\xE9dico Inicial circunstanciado e orienta\xE7\xE3o para libera\xE7\xE3o na ANVISA \u2014 podendo adicionar livremente qualquer outro servi\xE7o.",
+    price: 49.9,
+    priceNote: "Modalidade Inicial",
+    badges: ["Acompanhamento 30 dias", "Receita Nac. + Imp.", "Laudo Inicial", "Libera\xE7\xE3o ANVISA"],
+    returnPolicy: "Inclui acompanhamento m\xE9dico por 30 dias ap\xF3s a consulta, com liberdade para adicionar outros servi\xE7os opcionais. Crit\xE9rio: n\xE3o contempla retorno para Laudo Evolutivo (dispon\xEDvel na Consulta de R$ 100,00). Escolha apenas 1 modalidade de consulta.",
+    professionalName: "Dr. Guilherme Taveira Dias",
+    professionalRole: "M\xE9dico \u2014 Cl\xEDnico Geral",
+    councilRegistration: "CRM/MT 17259",
+    avatarUrl: "/doctor-avatar.png",
+    avatarImgClass: "object-cover object-top scale-105",
+    avatarBgClass: "bg-[#050806]",
+    highlights: [
+      "Teleconsulta m\xE9dica individualizada com acompanhamento de 30 dias",
+      "Receita Nacional (Associa\xE7\xF5es) e Importada (ANVISA) ICP-Brasil (se indicadas)",
+      "Laudo M\xE9dico Inicial circunstanciado com assinatura digital (se indicado)",
+      "Orienta\xE7\xE3o para libera\xE7\xE3o ANVISA + possibilidade de adicionar outros servi\xE7os"
+    ],
+    complementarySections: [
+      {
+        title: "Crit\xE9rios & O que est\xE1 incluso (R$ 49,90)",
+        items: [
+          "Acompanhamento m\xE9dico por 30 dias a partir da consulta para d\xFAvidas iniciais de adapta\xE7\xE3o.",
+          "Emiss\xE3o de Receita Nacional e Receita Importada assinadas digitalmente com certificado ICP-Brasil (RDC 660/2022), conforme avalia\xE7\xE3o cl\xEDnica.",
+          "Emiss\xE3o do Laudo M\xE9dico Inicial detalhando hist\xF3rico cl\xEDnico, hip\xF3teses diagn\xF3sticas e fundamenta\xE7\xE3o terap\xEAutica (quando indicado).",
+          "Voc\xEA pode contratar apenas esta consulta ou somar outros servi\xE7os (Psicomotor, Psic\xF3logo, Agron\xF4mico ou Farmac\xEAutico). N\xE3o precisa marcar junto com a consulta de R$ 100,00."
+        ]
+      },
+      {
+        title: "Libera\xE7\xE3o ANVISA & Suporte P\xF3s-Consulta",
+        items: [
+          "Orienta\xE7\xE3o passo a passo para cadastro e autoriza\xE7\xE3o excepcional de importa\xE7\xE3o no portal Gov.br / ANVISA.",
+          "Acesso imediato aos documentos em PDF no painel do paciente e libera\xE7\xE3o da aba Farm\xE1cia no aplicativo."
+        ]
+      }
+    ],
+    complianceNote: "Prescri\xE7\xF5es e laudos dependem exclusivamente da avalia\xE7\xE3o cl\xEDnica (Resolu\xE7\xE3o CFM n\xBA 2.314/2022).",
+    includesDoctor: true
+  },
+  {
+    id: "consulta_evolutivo",
+    category: "medicina",
+    categoryLabel: "Medicina",
+    name: "Consulta M\xE9dica + Laudo Evolutivo",
+    shortName: "Consulta + Receitas + Laudo Inicial/Evolutivo + Retorno",
+    subtitle: "Receita Nac. e Imp. + Laudo Inicial + Retorno (30, 45 ou 90 dias) com Laudo Evolutivo",
+    description: "Teleconsulta m\xE9dica completa que j\xE1 inclui tudo da Consulta Inicial (Receita Nacional e Importada ICP-Brasil, Laudo M\xE9dico Inicial e suporte ANVISA), acrescida de retorno m\xE9dico programado em 30, 45 ou 90 dias para reavalia\xE7\xE3o e emiss\xE3o do Laudo M\xE9dico Evolutivo mediante indica\xE7\xE3o cl\xEDnica.",
+    price: 100,
+    priceNote: "Modalidade Completa",
+    badges: ["Retorno 30, 45 ou 90 dias", "Laudo Inicial + Evolutivo", "Receita Nac. + Imp.", "Libera\xE7\xE3o ANVISA"],
+    returnPolicy: "Inclui retorno m\xE9dico programado com 30, 45 ou 90 dias (conforme crit\xE9rio cl\xEDnico) com emiss\xE3o do Laudo M\xE9dico Evolutivo. Crit\xE9rio: j\xE1 substitui a consulta de R$ 49,90 \u2014 basta selecionar esta op\xE7\xE3o.",
+    professionalName: "Dr. Guilherme Taveira Dias",
+    professionalRole: "M\xE9dico \u2014 Cl\xEDnico Geral",
+    councilRegistration: "CRM/MT 17259",
+    avatarUrl: "/doctor-avatar.png",
+    avatarImgClass: "object-cover object-top scale-105",
+    avatarBgClass: "bg-[#050806]",
+    highlights: [
+      "Receita Nacional (Associa\xE7\xF5es) e Importada (ANVISA) ICP-Brasil (se indicadas)",
+      "Laudo M\xE9dico Inicial j\xE1 na primeira etapa do atendimento (se indicado)",
+      "Retorno m\xE9dico incluso em 30, 45 ou 90 dias para ajustes e acompanhamento",
+      "Laudo M\xE9dico Evolutivo circunstanciado emitido no retorno (se indicado)"
+    ],
+    complementarySections: [
+      {
+        title: "Crit\xE9rios do Retorno (30, 45 ou 90 dias) & Laudo Evolutivo",
+        items: [
+          "J\xE1 contempla 100% da Consulta Inicial (R$ 49,90) \u2014 n\xE3o \xE9 necess\xE1rio contratar as duas modalidades juntas.",
+          "Retorno m\xE9dico incluso com prazo de 30, 45 ou 90 dias (definido conforme crit\xE9rio cl\xEDnico e adapta\xE7\xE3o do paciente) para revis\xE3o de resposta terap\xEAutica e ajustes posol\xF3gicos.",
+          "Emiss\xE3o do Laudo M\xE9dico Inicial + Laudo M\xE9dico Evolutivo longitudinal em PDF oficial com assinatura digital ICP-Brasil, documentando evolu\xE7\xE3o cl\xEDnica e continuidade terap\xEAutica."
+        ]
+      },
+      {
+        title: "ANVISA & Desconto no Laudo Psicomotor",
+        items: [
+          "Orienta\xE7\xE3o pr\xE1tica para protocolo e libera\xE7\xE3o de importa\xE7\xE3o junto \xE0 ANVISA (RDC 660/2022).",
+          "Possibilidade de adicionar o Laudo Psicomotor por + R$ 80,00 (em vez de R$ 120,00 avulso), totalizando R$ 180,00 no mesmo atendimento."
+        ]
+      }
+    ],
+    complianceNote: "Emiss\xE3o condicionada aos achados cl\xEDnicos e \xE0 autonomia profissional m\xE9dica (CFM).",
+    includesDoctor: true
+  },
+  {
+    id: "consulta_psicomotor",
+    category: "medicina",
+    categoryLabel: "Medicina",
+    name: "Laudo Psicomotor",
+    shortName: "Laudo Psicomotor",
+    subtitle: "Avalia\xE7\xE3o Cl\xEDnica de Aptid\xE3o Psicomotora \u2014 R$ 120,00 avulso (+ R$ 80,00 com Consulta de R$ 100)",
+    description: "Avalia\xE7\xE3o cl\xEDnica especializada voltada ao exame de integridade funcional, aten\xE7\xE3o, reflexos, coordena\xE7\xE3o motora e capacidade psicomotora (enquadramento Art. 165 CTB / Res. CONTRAN n\xBA 432/2013). Valor individual avulso de R$ 120,00, ou com desconto por + R$ 80,00 quando combinado \xE0 Consulta M\xE9dica + Laudo Evolutivo (total R$ 180,00).",
+    price: 120,
+    priceNote: "Valor individual",
+    badges: ["Aptid\xE3o Psicomotora", "Art. 165 CTB / CONTRAN", "+R$ 80 na Consulta R$ 100"],
+    returnPolicy: "Crit\xE9rio de valor: R$ 120,00 se contratado avulso ou + R$ 80,00 quando somado \xE0 Consulta M\xE9dica + Laudo Evolutivo de R$ 100,00 (total combinado R$ 180,00).",
+    professionalName: "Dr. Guilherme Taveira Dias",
+    professionalRole: "M\xE9dico \u2014 Cl\xEDnico Geral",
+    councilRegistration: "CRM/MT 17259",
+    avatarUrl: "/doctor-avatar.png",
+    avatarImgClass: "object-cover object-top scale-105",
+    avatarBgClass: "bg-[#050806]",
+    highlights: [
+      "Avalia\xE7\xE3o cl\xEDnica de aten\xE7\xE3o, coordena\xE7\xE3o, reflexos, equil\xEDbrio e fun\xE7\xF5es executivas",
+      "Pesquisa de sinais de seda\xE7\xE3o ou comprometimento psicomotor em uso terap\xEAutico",
+      "Laudo M\xE9dico Psicomotor oficial assinado digitalmente ICP-Brasil (se indicado)",
+      "Desconto autom\xE1tico para R$ 80,00 ao selecionar junto \xE0 Consulta de R$ 100,00"
+    ],
+    complementarySections: [
+      {
+        title: "Crit\xE9rios & Escopo T\xE9cnico do Laudo Psicomotor",
+        items: [
+          "Indicado para pacientes em tratamento canabinoide que necessitam comprova\xE7\xE3o cl\xEDnica de preserva\xE7\xE3o da capacidade psicomotora e cognitiva para condu\xE7\xE3o veicular ou atividades laborais (Art. 165 e 277 do CTB / Res. CONTRAN n\xBA 432/2013).",
+          "Avalia\xE7\xE3o m\xE9dica estruturada de provas motoras, tempo de rea\xE7\xE3o, julgamento, mem\xF3ria operacional e aus\xEAncia de sinais de intoxica\xE7\xE3o aguda.",
+          "Emiss\xE3o em PDF oficial com CRM/MT 17259 e certifica\xE7\xE3o ICP-Brasil, sempre condicionado aos achados cl\xEDnicos do exame."
+        ]
+      },
+      {
+        title: "Contrata\xE7\xE3o Avulsa ou Combinada",
+        items: [
+          "Avulso (sem a consulta de R$ 100,00): R$ 120,00.",
+          "Combinado \xE0 Consulta M\xE9dica + Laudo Evolutivo (R$ 100,00): + R$ 80,00 (total de R$ 180,00 incluindo Retorno 30/45/90 dias, Receitas Nac./Imp., Laudo Inicial, Evolutivo e Psicomotor)."
+        ]
+      }
+    ],
+    complianceNote: "Avalia\xE7\xE3o t\xE9cnica independente sem garantia pr\xE9via de resultado ou prescri\xE7\xE3o (CFM).",
+    includesDoctor: true
+  },
+  {
+    id: "psicologo_acompanhamento",
+    category: "psicologia",
+    categoryLabel: "Psicologia",
+    name: "Psic\xF3logo + Laudo de Acompanhamento",
+    shortName: "Psic\xF3logo + Laudo de Acompanhamento",
+    subtitle: "Sess\xE3o de Telepsicologia Individual + Relat\xF3rio/Laudo Psicol\xF3gico (CFP 06/2019)",
+    description: "Sess\xE3o individual de avalia\xE7\xE3o e escuta cl\xEDnica por telepsicologia com Psic\xF3logo Cl\xEDnico habilitado no CRP, incluindo avalia\xE7\xE3o emocional estruturada, aplica\xE7\xE3o de instrumentos/escalas quando indicado e emiss\xE3o de Laudo ou Relat\xF3rio de Acompanhamento Psicol\xF3gico conforme a Resolu\xE7\xE3o CFP n\xBA 06/2019.",
+    price: 150,
+    priceNote: "Valor individual",
+    badges: ["Telepsicologia CFP", "Escalas & Avalia\xE7\xE3o", "Laudo CFP 06/2019", "Sigilo \xC9tico"],
+    returnPolicy: "Servi\xE7o 100% independente \u2014 pode ser contratado avulso ou junto \xE0 teleconsulta m\xE9dica, sem obriga\xE7\xE3o de pacote.",
+    professionalName: "Marco Ant\xF4nio Boastik",
+    professionalRole: "Psic\xF3logo Cl\xEDnico",
+    councilRegistration: "CRP 08/49215",
+    avatarUrl: "/pscologo.jpeg",
+    avatarImgClass: "object-cover object-top scale-105",
+    avatarBgClass: "bg-[#0A0812]",
+    highlights: [
+      "Sess\xE3o individual de telepsicologia em ambiente privado e sigiloso (e-Psi)",
+      "Avalia\xE7\xE3o cl\xEDnica de ansiedade, sono, estresse, humor, TDAH e impacto funcional",
+      "Aplica\xE7\xE3o de testes/escalas psicol\xF3gicas padronizadas quando clinicamente indicado",
+      "Emiss\xE3o de Relat\xF3rio ou Laudo Psicol\xF3gico oficial (Resolu\xE7\xE3o CFP n\xBA 06/2019)"
+    ],
+    complementarySections: [
+      {
+        title: "Crit\xE9rios & Como funciona a Sess\xE3o Psicol\xF3gica",
+        items: [
+          "Atendimento remoto em sala privada no pr\xF3prio app, sob sigilo profissional garantido pelo C\xF3digo de \xC9tica (CFP n\xBA 010/2005).",
+          "Escuta cl\xEDnica aprofundada voltada a fatores emocionais, manejo de ansiedade, depress\xE3o, estresse, dor cr\xF4nica, qualidade do sono e ades\xE3o ao cuidado."
+        ]
+      },
+      {
+        title: "Documenta\xE7\xE3o Psicol\xF3gica Emitida",
+        items: [
+          "Relat\xF3rio ou laudo psicol\xF3gico fundamentado nos achados cl\xEDnicos da avalia\xE7\xE3o, assinado por Marco Ant\xF4nio Boastik (CRP 08/49215) e disponibilizado em PDF no painel.",
+          "Atua\xE7\xE3o aut\xF4noma da consulta m\xE9dica (n\xE3o inclui prescri\xE7\xE3o de medicamentos) e totalmente opcional."
+        ]
+      }
+    ],
+    complianceNote: "A emiss\xE3o de documento psicol\xF3gico depende dos achados da avalia\xE7\xE3o cl\xEDnica (Resolu\xE7\xF5es CFP n\xBA 09/2024 e n\xBA 06/2019). N\xE3o inclui prescri\xE7\xE3o m\xE9dica.",
+    includesPsychologist: true
+  },
+  {
+    id: "laudo_agronomico",
+    category: "agronomia",
+    categoryLabel: "Agronomia",
+    name: "Laudo Agron\xF4mico",
+    shortName: "Laudo Agron\xF4mico (CREA)",
+    subtitle: "Parecer T\xE9cnico Agron\xF4mico para Autocultivo com Previs\xE3o de ART (CONFEA/CREA)",
+    description: "Estudo e parecer t\xE9cnico-agron\xF4mico elaborado privativamente por Engenheiro Agr\xF4nomo habilitado no CREA-BA, com c\xE1lculo individualizado de biomassa, quantidade de plantas/sementes por ciclo e metodologia t\xE9cnica vinculada \xE0 prescri\xE7\xE3o m\xE9dica vigente, com previs\xE3o de ART (Lei n\xBA 6.496/1977).",
+    price: 170,
+    priceNote: "Valor individual",
+    badges: ["CREA-BA Oficial", "C\xE1lculo de Plantas/Ciclo", "Previs\xE3o de ART"],
+    returnPolicy: "Crit\xE9rio t\xE9cnico: exige prescri\xE7\xE3o m\xE9dica vigente com posologia di\xE1ria definida (pode ser feita na nossa consulta ou trazida de outro m\xE9dico).",
+    professionalName: "Wilian Dalenogare Pereira",
+    professionalRole: "Engenheiro Agr\xF4nomo",
+    councilRegistration: "CREA-BA N\xBA 052193520-2",
+    avatarUrl: "/assets/aistudio/Homem_de_camisa_branca_e__culos_escuros_fbd9aad1.png",
+    avatarImgClass: "object-cover object-top scale-105",
+    avatarBgClass: "bg-gradient-to-b from-slate-200 to-slate-300",
+    highlights: [
+      "Parecer t\xE9cnico elaborado e assinado por Engenheiro Agr\xF4nomo (CREA-BA 052193520-2)",
+      "C\xE1lculo individualizado de biomassa, plantas por ciclo e sementes conforme a receita",
+      "Previsto recolhimento de ART \u2014 Anota\xE7\xE3o de Responsabilidade T\xE9cnica (Lei n\xBA 6.496/1977)",
+      "Entrega em PDF estruturado para instru\xE7\xE3o documental (como Habeas Corpus Preventivo)"
+    ],
+    complementarySections: [
+      {
+        title: "O que contempla o Laudo Agron\xF4mico",
+        items: [
+          "Dimensionamento t\xE9cnico da demanda bot\xE2nica anual, rendimento estimado por planta, n\xFAmero de ciclos e margem t\xE9cnica compat\xEDvel com a posologia m\xE9dica prescrita.",
+          "Par\xE2metros agron\xF4micos completos de cultivo, substrato, fotoper\xEDodo e estimativa produtiva conforme atribui\xE7\xE3o privativa da Lei n\xBA 5.194/1966."
+        ]
+      },
+      {
+        title: "Requisitos & Limites Regulat\xF3rios",
+        items: [
+          "Requer prescri\xE7\xE3o m\xE9dica contendo a dosagem/posologia di\xE1ria para servir de base ao c\xE1lculo t\xE9cnico.",
+          "Documento estritamente t\xE9cnico-agron\xF4mico: serve como subs\xEDdio t\xE9cnico pericial, mas n\xE3o substitui decis\xE3o judicial nem constitui licen\xE7a ou autoriza\xE7\xE3o de cultivo."
+        ]
+      }
+    ],
+    complianceNote: "Documento estritamente t\xE9cnico-agron\xF4mico. N\xE3o substitui decis\xE3o judicial nem constitui licen\xE7a ou autoriza\xE7\xE3o de cultivo.",
+    includesAgronomist: true
+  },
+  {
+    id: "farmaceutico_acompanhamento",
+    category: "farmacia",
+    categoryLabel: "Farm\xE1cia Cl\xEDnica",
+    name: "Farmac\xEAutico Especialista \u2014 Acompanhamento Exclusivo",
+    shortName: "Farmac\xEAutico \u2014 Acompanhamento Terap\xEAutico",
+    subtitle: "Acompanhamento Farmacoterap\xEAutico, Titula\xE7\xE3o de Doses e Intera\xE7\xF5es Medicamentosas",
+    description: "Acompanhamento farmacoterap\xEAutico exclusivo com Andr\xE9 Vilela (CRF-SP 126082), voltado \xE0 revis\xE3o criteriosa de intera\xE7\xF5es com medicamentos de uso cont\xEDnuo, orienta\xE7\xE3o pr\xE1tica de titula\xE7\xE3o de gotas/hor\xE1rios, escolha segura entre formula\xE7\xF5es nacionais ou importadas e monitoramento cont\xEDnuo da adapta\xE7\xE3o.",
+    price: 165,
+    priceNote: "Valor individual",
+    badges: ["CRF-SP 126082", "Revis\xE3o de Intera\xE7\xF5es", "Titula\xE7\xE3o & Posologia"],
+    returnPolicy: "Servi\xE7o opcional e independente voltado \xE0 seguran\xE7a farmacol\xF3gica e acompanhamento pr\xE1tico do uso das formula\xE7\xF5es prescritas.",
+    professionalName: "Andr\xE9 Vilela",
+    professionalRole: "Farmac\xEAutico Cl\xEDnico",
+    councilRegistration: "CRF-SP 126082",
+    avatarUrl: "/assets/aistudio/farmacann_andre_DJDFzOwObgC_0f5018fa.jpg",
+    avatarImgClass: "object-cover object-[18%_16%] scale-125",
+    avatarBgClass: "bg-[#0A131A]",
+    highlights: [
+      "Acompanhamento farmacoterap\xEAutico exclusivo com Andr\xE9 Vilela (CRF-SP 126082)",
+      "An\xE1lise de intera\xE7\xF5es medicamentosas (citocromo P450 e rem\xE9dios de uso cont\xEDnuo)",
+      "Orienta\xE7\xE3o detalhada de administra\xE7\xE3o, hor\xE1rios, contagem de gotas e titula\xE7\xE3o",
+      "An\xE1lise de certificados de an\xE1lise (COA) e suporte para formula\xE7\xF5es nacionais e importadas"
+    ],
+    complementarySections: [
+      {
+        title: "Crit\xE9rios & Cuidado Farmac\xEAutico Personalizado",
+        items: [
+          "Ideal para pacientes que usam outras medica\xE7\xF5es cont\xEDnuas ou desejam acompanhamento pr\xF3ximo na titula\xE7\xE3o gradual para maximizar benef\xEDcios e reduzir efeitos adversos.",
+          "Orienta\xE7\xE3o pr\xE1tica sobre conserva\xE7\xE3o, dilui\xE7\xE3o, via sublingual/oral, hor\xE1rios ideais e di\xE1rio de evolu\xE7\xE3o de sintomas."
+        ]
+      },
+      {
+        title: "Suporte T\xE9cnico em Formula\xE7\xF5es & COA",
+        items: [
+          "Esclarecimento t\xE9cnico sobre certificados de an\xE1lise (COA), concentra\xE7\xF5es (CBD, THC, CBG, CBN) e equival\xEAncia entre produtos prescritos.",
+          "Atua\xE7\xE3o regulamentada pela Resolu\xE7\xE3o CFF n\xBA 585/2013 e Lei n\xBA 13.021/2014 (n\xE3o substitui consulta nem prescri\xE7\xE3o m\xE9dica)."
+        ]
+      }
+    ],
+    complianceNote: "Atua\xE7\xE3o cl\xEDnica farmac\xEAutica regulamentada pela Resolu\xE7\xE3o CFF n\xBA 585/2013. N\xE3o substitui consulta nem prescri\xE7\xE3o m\xE9dica.",
+    includesPharmacist: true
+  },
+  {
+    id: "farmaceutico_laudo_tecnico",
+    category: "farmacia",
+    categoryLabel: "Farm\xE1cia Cl\xEDnica",
+    name: "Laudo T\xE9cnico Quantitativo ou Complementar (Farmac\xEAutico)",
+    shortName: "Laudo T\xE9cnico Quantitativo / Complementar (Farmac\xEAutico)",
+    subtitle: "C\xE1lculo Quantitativo de Canabinoides, Equival\xEAncia Posol\xF3gica e Laudo Farmacot\xE9cnico",
+    description: "Elabora\xE7\xE3o de Laudo T\xE9cnico Quantitativo ou Laudo Complementar Farmac\xEAutico assinado por Andr\xE9 Vilela (CRF-SP 126082), com c\xE1lculo detalhado da demanda em miligramas de ativos (CBD/THC), equival\xEAncia entre concentra\xE7\xF5es, rendimento de extra\xE7\xE3o e fundamenta\xE7\xE3o farmacot\xE9cnica oficial.",
+    price: 350,
+    priceNote: "Valor individual",
+    badges: ["CRF-SP 126082", "C\xE1lculo Quantitativo mg/mL", "Laudo Farmacot\xE9cnico"],
+    returnPolicy: "Crit\xE9rio t\xE9cnico: elaborado a partir da prescri\xE7\xE3o m\xE9dica vigente e documenta\xE7\xE3o cl\xEDnica, entregue em PDF oficial assinado pelo Farmac\xEAutico.",
+    professionalName: "Andr\xE9 Vilela",
+    professionalRole: "Farmac\xEAutico Cl\xEDnico",
+    councilRegistration: "CRF-SP 126082",
+    avatarUrl: "/assets/aistudio/farmacann_andre_DJDFzOwObgC_0f5018fa.jpg",
+    avatarImgClass: "object-cover object-[18%_16%] scale-125",
+    avatarBgClass: "bg-[#0A131A]",
+    highlights: [
+      "Laudo t\xE9cnico quantitativo ou laudo farmac\xEAutico complementar individualizado",
+      "C\xE1lculo farmacot\xE9cnico exato de demanda mensal/anual em mg, mg/mL e rendimentos",
+      "An\xE1lise de perfil fitoqu\xEDmico, ve\xEDculos, estabilidade e par\xE2metros de qualidade (COA)",
+      "Documento t\xE9cnico oficial em PDF assinado por profissional habilitado (CRF-SP 126082)"
+    ],
+    complementarySections: [
+      {
+        title: "Crit\xE9rios & An\xE1lise Quantitativa / Farmacot\xE9cnica",
+        items: [
+          "Indicado quando \xE9 necess\xE1rio comprovar tecnicamente a quantidade de canabinoides (CBD, THC, CBG, CBN), equival\xEAncia entre extratos/\xF3leos e rendimento farmacot\xE9cnico para processos ou protocolos.",
+          "Comparativo t\xE9cnico de concentra\xE7\xF5es, ve\xEDculos carreadores, padroniza\xE7\xE3o de extratos e par\xE2metros de pureza laboratorial."
+        ]
+      },
+      {
+        title: "Entrega & Conformidade CFF/CRF",
+        items: [
+          "Documento emitido em PDF oficial assinado por Andr\xE9 Vilela \u2014 Farmac\xEAutico Cl\xEDnico (CRF-SP 126082).",
+          "Elaborado mediante an\xE1lise da documenta\xE7\xE3o cl\xEDnica e prescri\xE7\xE3o m\xE9dica vigente (Resolu\xE7\xE3o CFF n\xBA 585/2013)."
+        ]
+      }
+    ],
+    complianceNote: "Documento t\xE9cnico-farmac\xEAutico emitido mediante an\xE1lise da documenta\xE7\xE3o cl\xEDnica/prescri\xE7\xE3o vigente (Resolu\xE7\xE3o CFF n\xBA 585/2013).",
+    includesPharmacist: true
+  }
+];
+var SERVICE_BY_ID = INDIVIDUAL_SERVICES.reduce(
+  (acc, item) => {
+    acc[item.id] = item;
+    return acc;
+  },
+  {}
+);
+function getServicesByIds(ids) {
+  const unique = Array.from(new Set(ids));
+  return unique.map((id) => SERVICE_BY_ID[id]).filter((item) => Boolean(item));
+}
+function getEffectiveServicePrice(serviceId, selectedIds) {
+  const item = SERVICE_BY_ID[serviceId];
+  if (!item) return 0;
+  if (serviceId === "consulta_psicomotor" && selectedIds.includes("consulta_evolutivo")) {
+    return 80;
+  }
+  return item.price;
+}
+function calculateServicesTotal(ids) {
+  const unique = Array.from(new Set(ids));
+  const total = getServicesByIds(unique).reduce(
+    (sum, item) => sum + getEffectiveServicePrice(item.id, unique),
+    0
+  );
+  return Math.round(total * 100) / 100;
+}
+
+// src/utils/commissionCalculator.ts
+var COMPLETE_PLAN_COMMISSION_CAP = 249.9;
+var LEGACY_COMPLETE_PLAN_GROSS = 399.9;
+var PSYCHOLOGIST_SERVICE_PRICE = 150;
+function isCommissionEligibleCategory(category) {
+  return category === "medicina" || category === "agronomia";
+}
+function isCommissionEligibleServiceId(serviceId) {
+  const item = SERVICE_BY_ID[serviceId];
+  if (!item) return false;
+  return isCommissionEligibleCategory(item.category);
+}
+function isCompletePackagePlan(opts) {
+  const key = (opts.planKey || "").trim().toLowerCase();
+  if (key === "complete" || key === "completo" || key === "360") {
+    return true;
+  }
+  const name = (opts.planName || "").trim().toLowerCase();
+  if (name.includes("plano completo") || name.includes("completo 360") || name.includes("completo vip") || name.includes("multidisciplinar") || (name.includes("m\xE9dico") || name.includes("medico")) && name.includes("psic")) {
+    return true;
+  }
+  return false;
+}
+function inferServiceIdsFromPlanName(planName, planKey) {
+  const key = (planKey || "").trim().toLowerCase();
+  const name = (planName || "").trim().toLowerCase();
+  const ids = [];
+  if (key === "psychologist" || key === "psicologo") {
+    return ["psicologo_acompanhamento"];
+  }
+  if (!name) return ids;
+  const hasPsych = name.includes("psic\xF3logo") || name.includes("psicologo") || name.includes("psicologia") || name.includes("telepsicologia") || name.includes("marco ant\xF4nio") || name.includes("marco antonio");
+  const hasAgron = name.includes("agron\xF4mico") || name.includes("agronomico") || name.includes("agronomia") || name.includes("crea");
+  const hasEvolutivo = name.includes("evolutivo");
+  const hasPsicomotor = name.includes("psicomotor");
+  const hasEssencial = name.includes("consulta m\xE9dica inicial") || name.includes("consulta medica inicial") || name.includes("laudo inicial") && !hasEvolutivo || name === "essencial" || name === "consulta essencial";
+  const hasPharmQuant = name.includes("quantitativo") || name.includes("laudo t\xE9cnico") && name.includes("farmac") || name.includes("laudo tecnico") && name.includes("farmac");
+  const hasPharmFollow = !hasPharmQuant && (name.includes("farmac\xEAutico") || name.includes("farmaceutico") || name.includes("farm\xE1cia") || name.includes("farmacia"));
+  if (hasEssencial) ids.push("consulta_essencial");
+  if (hasEvolutivo) ids.push("consulta_evolutivo");
+  if (hasPsicomotor) ids.push("consulta_psicomotor");
+  if (hasPsych) ids.push("psicologo_acompanhamento");
+  if (hasAgron) ids.push("laudo_agronomico");
+  if (hasPharmQuant) ids.push("farmaceutico_laudo_tecnico");
+  if (hasPharmFollow) ids.push("farmaceutico_acompanhamento");
+  return ids;
+}
+function round2(v) {
+  return Math.round(Math.max(0, v) * 100) / 100;
+}
+function resolveCommissionBase(opts) {
+  let netPaid = Math.max(0, Number(opts.paidPrice || 0));
+  const orig = Number(opts.originalPrice || 0);
+  const discApplied = Number(opts.discountApplied || 0);
+  if (orig > 0 && discApplied > 0 && netPaid >= orig - 0.01) {
+    netPaid = Math.max(0, orig - discApplied);
+  }
+  netPaid = round2(netPaid);
+  if (netPaid <= 0) {
+    return { baseAmount: 0, hasExcludedServices: false };
+  }
+  const rawIds = Array.isArray(opts.selectedServiceIds) ? opts.selectedServiceIds.filter((id) => Boolean(SERVICE_BY_ID[id])) : [];
+  const uniqueIds = Array.from(new Set(rawIds));
+  if (uniqueIds.length > 0) {
+    const catalogTotal = calculateServicesTotal(uniqueIds);
+    const eligibleCatalogTotal = uniqueIds.reduce((sum, id) => {
+      if (!isCommissionEligibleServiceId(id)) return sum;
+      return sum + getEffectiveServicePrice(id, uniqueIds);
+    }, 0);
+    const hasPsych = uniqueIds.includes("psicologo_acompanhamento");
+    const hasExcluded = eligibleCatalogTotal < catalogTotal - 5e-3;
+    const baseAmount = catalogTotal > 0 ? round2(netPaid * (eligibleCatalogTotal / catalogTotal)) : 0;
+    let exclusionNote;
+    if (hasExcluded) {
+      if (baseAmount <= 0) {
+        exclusionNote = hasPsych ? "Sem comiss\xE3o (Psic\xF3logo)" : "Sem comiss\xE3o (apenas M\xE9dico e Eng. Agr\xF4nomo)";
+      } else {
+        exclusionNote = hasPsych ? "Sem parcela do Psic\xF3logo" : "Apenas M\xE9dico e Eng. Agr\xF4nomo";
+      }
+    }
+    return { baseAmount, hasExcludedServices: hasExcluded, exclusionNote };
+  }
+  const key = (opts.planKey || "").trim().toLowerCase();
+  const name = (opts.planName || "").trim().toLowerCase();
+  const mentionsDoctorOrAgron = name.includes("m\xE9dic") || name.includes("medic") || name.includes("consulta") || name.includes("evolutivo") || name.includes("psicomotor") || name.includes("essencial") || name.includes("vip") || name.includes("premium") || name.includes("agron") || name.includes("crea") || name.includes("completo") || name.includes("360") || name.includes("multidisciplinar");
+  const mentionsPsych = key === "psychologist" || key === "psicologo" || name.includes("psic\xF3logo") || name.includes("psicologo") || name.includes("psicologia") || name.includes("telepsicologia") || name.includes("marco ant\xF4nio") || name.includes("marco antonio");
+  const mentionsPharm = name.includes("farmac\xEAutico") || name.includes("farmaceutico") || name.includes("farm\xE1cia") || name.includes("farmacia");
+  if (key === "psychologist" || key === "psicologo" || mentionsPsych && !mentionsDoctorOrAgron && !mentionsPharm) {
+    return {
+      baseAmount: 0,
+      hasExcludedServices: true,
+      exclusionNote: "Sem comiss\xE3o (Psic\xF3logo)"
+    };
+  }
+  if (mentionsPharm && !mentionsDoctorOrAgron) {
+    return {
+      baseAmount: 0,
+      hasExcludedServices: true,
+      exclusionNote: "Sem comiss\xE3o (apenas M\xE9dico e Eng. Agr\xF4nomo)"
+    };
+  }
+  const inferredIds = inferServiceIdsFromPlanName(opts.planName, opts.planKey);
+  if (inferredIds.length >= 2 || inferredIds.length === 1 && !isCommissionEligibleServiceId(inferredIds[0])) {
+    const catalogTotal = calculateServicesTotal(inferredIds);
+    const eligibleCatalogTotal = inferredIds.reduce((sum, id) => {
+      if (!isCommissionEligibleServiceId(id)) return sum;
+      return sum + getEffectiveServicePrice(id, inferredIds);
+    }, 0);
+    const hasPsych = inferredIds.includes("psicologo_acompanhamento");
+    const hasExcluded = eligibleCatalogTotal < catalogTotal - 5e-3;
+    const baseAmount = catalogTotal > 0 ? round2(netPaid * (eligibleCatalogTotal / catalogTotal)) : 0;
+    return {
+      baseAmount,
+      hasExcludedServices: hasExcluded,
+      exclusionNote: hasExcluded ? baseAmount <= 0 ? hasPsych ? "Sem comiss\xE3o (Psic\xF3logo)" : "Sem comiss\xE3o (apenas M\xE9dico e Eng. Agr\xF4nomo)" : hasPsych ? "Sem parcela do Psic\xF3logo" : "Apenas M\xE9dico e Eng. Agr\xF4nomo" : void 0
+    };
+  }
+  if (isCompletePackagePlan({ planKey: opts.planKey, planName: opts.planName, price: netPaid })) {
+    let baseAmount = 0;
+    if (orig > PSYCHOLOGIST_SERVICE_PRICE) {
+      const eligibleGross = Math.max(0, orig - PSYCHOLOGIST_SERVICE_PRICE);
+      baseAmount = round2(netPaid * (eligibleGross / orig));
+    } else if (netPaid > 250) {
+      baseAmount = round2(netPaid * (COMPLETE_PLAN_COMMISSION_CAP / LEGACY_COMPLETE_PLAN_GROSS));
+    } else {
+      const discPct = Math.max(0, Math.min(100, Number(opts.discountPercent || 0)));
+      const netPsychPortion = PSYCHOLOGIST_SERVICE_PRICE * (1 - discPct / 100);
+      baseAmount = round2(Math.max(0, netPaid - netPsychPortion));
+    }
+    return {
+      baseAmount,
+      hasExcludedServices: true,
+      exclusionNote: baseAmount <= 0 ? "Sem comiss\xE3o (Psic\xF3logo)" : "Sem parcela do Psic\xF3logo"
+    };
+  }
+  return { baseAmount: netPaid, hasExcludedServices: false };
+}
+function calculateAffiliateCommission(opts) {
+  const pct = Math.max(0, Number(opts.commissionPercentage || 0));
+  const { baseAmount, hasExcludedServices, exclusionNote } = resolveCommissionBase(opts);
+  const commissionValue = pct > 0 && baseAmount > 0 ? round2(baseAmount * pct / 100) : 0;
+  return {
+    baseAmount,
+    commissionValue,
+    hasExcludedServices,
+    isCappedToVipBase: hasExcludedServices,
+    exclusionNote
+  };
+}
+
 // server.ts
 import_dotenv.default.config();
+(0, import_lite.setLogLevel)("silent");
 var firebaseApp = (0, import_app.initializeApp)(firebase_applet_config_default);
 var db = (0, import_lite.getFirestore)(firebaseApp, firebase_applet_config_default.firestoreDatabaseId);
 process.on("uncaughtException", (err) => {
@@ -70,7 +557,7 @@ function startServer() {
   app.use(import_express.default.urlencoded({ limit: "50mb", extended: true }));
   app.use((req, res, next) => {
     res.header("Access-Control-Allow-Origin", "*");
-    res.header("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, DELETE, OPTIONS");
+    res.header("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS");
     res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization");
     if (req.method === "OPTIONS") {
       return res.sendStatus(200);
@@ -212,6 +699,7 @@ function startServer() {
           }
           if (fullBase64) {
             const buffer = Buffer.from(fullBase64, "base64");
+            firestoreTrafficGuard.recordRead("api_files_fallback", 1 + Number(fileData?.chunkCount || 0), buffer.length);
             try {
               import_node_fs.default.writeFileSync(filePath, buffer);
             } catch (_) {
@@ -341,25 +829,28 @@ function startServer() {
     if (p.operation_type === "pos_payment" || p.operation_type === "money_transfer") return false;
     const desc = (p.description || p.type || "").toLowerCase();
     const hasMeta = Boolean(
-      p.metadata && (p.metadata.patient_id || p.metadata.patient_name || p.metadata.plan || p.metadata.is_premium !== void 0 || p.metadata.coupon_code !== void 0)
+      p.metadata && (p.metadata.patient_id || p.metadata.patient_name || p.metadata.plan || p.metadata.selected_service_ids || p.metadata.is_premium !== void 0 || p.metadata.coupon_code !== void 0)
     );
-    return desc.includes("mecura") || desc.includes("consulta") || desc.includes("acompanhamento vip") || desc.includes("acesso vip") || desc.includes("plano completo") || hasMeta;
+    return desc.includes("mecura") || desc.includes("consulta") || desc.includes("laudo") || desc.includes("farmac") || desc.includes("agron") || desc.includes("psic") || desc.includes("acompanhamento") || desc.includes("acesso vip") || desc.includes("plano completo") || hasMeta;
   };
   const resolvePaymentPlan = (payment) => {
     const grossValue = Number(payment.transaction_amount ?? payment.grossValue ?? payment.value) || 0;
     const netReceivedAmount = Number(payment.transaction_details?.net_received_amount ?? payment.netReceivedAmount ?? grossValue) || 0;
     const feeAmount = Number(Math.max(0, grossValue - netReceivedAmount).toFixed(2));
     const val = netReceivedAmount;
-    const desc = (payment.description || payment.type || "").toLowerCase();
+    const rawDesc = String(payment.description || payment.type || "").trim();
+    const desc = rawDesc.toLowerCase();
     const metaPlan = payment.metadata?.plan || payment.plan || payment.selectedOffer;
+    const rawServiceIds = payment.metadata?.selected_service_ids || payment.selectedServiceIds;
+    const selectedServiceIds = Array.isArray(rawServiceIds) ? rawServiceIds : typeof rawServiceIds === "string" && rawServiceIds.trim() ? rawServiceIds.split(",").map((s) => s.trim()).filter(Boolean) : [];
     let plan = "basic";
     if (metaPlan === "complete" || metaPlan === "premium" || metaPlan === "psychologist" || metaPlan === "basic") {
       plan = metaPlan;
-    } else if (desc.includes("completo") || desc.includes("360") || grossValue >= 300) {
+    } else if (desc.includes("completo") || desc.includes("360")) {
       plan = "complete";
-    } else if (desc.includes("psic\xF3logo") || desc.includes("psicologo") || desc.includes("marco ant\xF4nio") || grossValue >= 140 && grossValue <= 180 && !desc.includes("vip") && !desc.includes("premium")) {
+    } else if ((desc.includes("psic\xF3logo") || desc.includes("psicologo") || desc.includes("marco ant\xF4nio")) && !desc.includes("consulta") && !desc.includes("m\xE9dico")) {
       plan = "psychologist";
-    } else if (desc.includes("vip") || desc.includes("premium") || desc.includes("acompanhamento") || grossValue >= 200 || payment.metadata?.is_premium === true) {
+    } else if (desc.includes("vip") || desc.includes("premium") || desc.includes("agron") || desc.includes("farmac") || desc.includes("psicomotor") || desc.includes("evolutivo") || grossValue >= 100 || payment.metadata?.is_premium === true) {
       plan = "premium";
     } else {
       plan = "basic";
@@ -367,13 +858,14 @@ function startServer() {
     const isPrem = plan === "premium" || plan === "complete";
     const queueType = plan === "psychologist" ? "psychologist" : "doctor";
     const allowDualChat = plan === "complete";
-    const typeLabel = plan === "complete" ? "Plano Completo VIP (M\xE9dico + Psic\xF3logo)" : plan === "premium" ? "Acompanhamento VIP (M\xE9dico)" : plan === "psychologist" ? "Consulta com Psic\xF3logo + Laudo" : "Consulta Essencial (M\xE9dico)";
-    return { plan, isPrem, queueType, allowDualChat, typeLabel, val, netReceivedAmount, grossValue, feeAmount };
+    const cleanDescriptionLabel = rawDesc.replace(/\s*-\s*Mecura$/i, "").trim();
+    const typeLabel = cleanDescriptionLabel || (plan === "complete" ? "Atendimento Multidisciplinar (M\xE9dico + Psic\xF3logo)" : plan === "premium" ? "Servi\xE7os Cl\xEDnicos / Laudos Mecura" : plan === "psychologist" ? "Psic\xF3logo + Laudo de Acompanhamento" : "Consulta M\xE9dica Inicial");
+    return { plan, isPrem, queueType, allowDualChat, typeLabel, val, netReceivedAmount, grossValue, feeAmount, selectedServiceIds };
   };
   const processApprovedPayment = async (payment) => {
     try {
       if (!isMecuraPayment(payment)) return;
-      const { plan: resolvedPlan, isPrem, queueType: resolvedQueueType, allowDualChat, typeLabel, val, netReceivedAmount, grossValue, feeAmount } = resolvePaymentPlan(payment);
+      const { plan: resolvedPlan, isPrem, queueType: resolvedQueueType, allowDualChat, typeLabel, val, netReceivedAmount, grossValue, feeAmount, selectedServiceIds } = resolvePaymentPlan(payment);
       const rawPayerEmail = payment.metadata?.patient_email || payment.payer?.email || "";
       const payerEmail = rawPayerEmail && !String(rawPayerEmail).toLowerCase().includes("xxx") ? rawPayerEmail : "";
       const rawFirst = payment.payer?.first_name && !String(payment.payer.first_name).toLowerCase().includes("xxx") ? payment.payer.first_name : "";
@@ -386,7 +878,17 @@ function startServer() {
       const metaCommPct = Number(payment.metadata?.commission_percentage || 0);
       const metaViaLink = Boolean(payment.metadata?.via_link);
       const metaOrigPrice = Number(payment.metadata?.original_price || grossValue);
-      const metaCommVal = metaCommPct > 0 ? Number((grossValue * metaCommPct / 100).toFixed(2)) : 0;
+      const metaDiscountApplied = Number(Math.max(0, metaOrigPrice - grossValue).toFixed(2));
+      const metaCalc = calculateAffiliateCommission({
+        paidPrice: grossValue,
+        commissionPercentage: metaCommPct,
+        selectedServiceIds,
+        planKey: resolvedPlan,
+        planName: typeLabel,
+        originalPrice: metaOrigPrice,
+        discountApplied: metaDiscountApplied
+      });
+      const metaCommVal = metaCalc.commissionValue;
       const paymentDoc = {
         mpId: String(payment.id),
         type: typeLabel,
@@ -397,6 +899,7 @@ function startServer() {
         originalValue: metaOrigPrice,
         plan: resolvedPlan,
         selectedOffer: resolvedPlan,
+        ...selectedServiceIds.length > 0 ? { selectedServiceIds, servicesSummary: typeLabel } : {},
         queueType: resolvedQueueType,
         allowDualChat,
         isPremium: isPrem,
@@ -412,6 +915,7 @@ function startServer() {
           couponId: metaCouponId || metaCouponCode,
           affiliateName: metaAffiliateName,
           commissionPercentage: metaCommPct,
+          commissionBaseAmount: metaCalc.baseAmount,
           commissionValue: metaCommVal,
           viaReferralLink: metaViaLink
         } : {}
@@ -470,11 +974,19 @@ function startServer() {
         phone: existingPhone,
         cpf: existingCpf,
         birthDate: existingBirthDate,
-        answers: existingAnswers,
+        answers: {
+          ...existingAnswers || {},
+          ...selectedServiceIds.length > 0 ? { selectedServiceIds } : {},
+          ...typeLabel ? { servicesSummary: typeLabel } : {}
+        },
         tier: isPrem ? "Premium" : "basic",
         isPremium: isPrem,
         plan: resolvedPlan,
         selectedOffer: resolvedPlan,
+        ...selectedServiceIds.length > 0 ? { selectedServiceIds } : {},
+        servicesSummary: typeLabel,
+        paidAmount: grossValue,
+        lastPaymentAmount: grossValue,
         queueType: resolvedQueueType,
         allowDualChat,
         joinedAt: payment.date_approved || (/* @__PURE__ */ new Date()).toISOString(),
@@ -484,11 +996,11 @@ function startServer() {
         hasPaid: true,
         isPaid: true,
         hasUnread: true,
-        lastMessageText: resolvedQueueType === "psychologist" ? "Aguardando atendimento psicol\xF3gico" : allowDualChat ? "Plano Completo 360\xB0 (M\xE9dico + Psic\xF3logo) \u2014 Aguardando atendimento" : "Paciente aguardando atendimento m\xE9dico",
+        lastMessageText: resolvedQueueType === "psychologist" ? "Aguardando atendimento psicol\xF3gico" : allowDualChat ? `${typeLabel} \u2014 Aguardando atendimento` : `${typeLabel} \u2014 Aguardando atendimento m\xE9dico`,
         lastMessageAt: (/* @__PURE__ */ new Date()).toISOString()
       };
       await (0, import_lite.setDoc)(queueDocRef, queuePayload, { merge: true });
-      console.log(`[PAYMENT APPROVED] Paciente ${resolvedPatientName} (${targetPatientId}) colocado na fila de espera com plano ${resolvedPlan}!`);
+      console.log(`[PAYMENT APPROVED] Paciente ${resolvedPatientName} (${targetPatientId}) colocado na fila de espera com plano ${resolvedPlan} (${typeLabel} - R$ ${grossValue.toFixed(2)})!`);
       await (0, import_lite.setDoc)((0, import_lite.doc)(db, "users", targetPatientId), {
         pagamento_consulta: true,
         pagamento_premium: isPrem,
@@ -497,6 +1009,10 @@ function startServer() {
         isPremium: isPrem,
         plan: resolvedPlan,
         selectedOffer: resolvedPlan,
+        ...selectedServiceIds.length > 0 ? { selectedServiceIds } : {},
+        servicesSummary: typeLabel,
+        paidAmount: grossValue,
+        lastPaymentAmount: grossValue,
         queueType: resolvedQueueType,
         allowDualChat,
         tier: isPrem ? "Premium" : "basic",
@@ -529,7 +1045,16 @@ function startServer() {
             const alreadyLogged = existingLogs.some((l) => l.paymentId && String(l.paymentId) === String(payment.id));
             if (!alreadyLogged) {
               const cPct = Number(couponData.commissionPercentage ?? metaCommPct ?? 0);
-              const cVal = cPct > 0 ? Number((val * cPct / 100).toFixed(2)) : 0;
+              const cCalc = calculateAffiliateCommission({
+                paidPrice: grossValue,
+                commissionPercentage: cPct,
+                selectedServiceIds,
+                planKey: resolvedPlan,
+                planName: typeLabel,
+                originalPrice: metaOrigPrice,
+                discountApplied: metaDiscountApplied,
+                discountPercent: couponData.discountType === "fixed" ? 0 : Number(couponData.discount || 0)
+              });
               const newUsageEntry = {
                 userId: targetPatientId,
                 userEmail: payerEmail || "",
@@ -538,11 +1063,13 @@ function startServer() {
                 userCpf: existingCpf || "",
                 planName: typeLabel,
                 planKey: resolvedPlan,
-                price: val,
+                ...selectedServiceIds.length > 0 ? { selectedServiceIds } : {},
+                price: grossValue,
                 originalPrice: metaOrigPrice,
-                discountApplied: Number(Math.max(0, metaOrigPrice - val).toFixed(2)),
+                discountApplied: metaDiscountApplied,
                 commissionPercentage: cPct,
-                commissionValue: cVal,
+                commissionBaseAmount: cCalc.baseAmount,
+                commissionValue: cCalc.commissionValue,
                 commissionPaid: false,
                 viaLink: metaViaLink,
                 paymentId: String(payment.id),
@@ -584,8 +1111,8 @@ function startServer() {
             import_web_push.default.sendNotification(
               uData.pushSubscription,
               JSON.stringify({
-                title: isPrem ? "\u{1F451} Novo Paciente VIP na Fila" : "\u{1F514} Novo Paciente na Fila",
-                body: `${resolvedPatientName} realizou o pagamento (${isPrem ? "R$ 249,90" : "R$ 49,90"}) e est\xE1 aguardando atendimento.`,
+                title: isPrem ? "\u{1F451} Novo Paciente na Fila" : "\u{1F514} Novo Paciente na Fila",
+                body: `${resolvedPatientName} pagou ${typeLabel} (R$ ${grossValue.toFixed(2).replace(".", ",")}) e est\xE1 aguardando atendimento.`,
                 url: "/doctor"
               }),
               { urgency: "high", TTL: 86400 }
@@ -600,21 +1127,148 @@ function startServer() {
       console.error("[PAYMENT PROCESS] Erro:", procErr);
     }
   };
+  const MAX_SERVER_DAILY_READS = Number(process.env.FIRESTORE_MAX_DAILY_READS || 25e3);
+  const MAX_SERVER_DAILY_BYTES = Number(process.env.FIRESTORE_MAX_DAILY_MB || 500) * 1024 * 1024;
+  const firestoreTrafficGuard = {
+    dayKey: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10),
+    dailyReads: 0,
+    dailyBytes: 0,
+    blockedReads: 0,
+    byRoute: {},
+    warnedThreshold: false,
+    warnedCap: false,
+    resetIfNewDay() {
+      const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+      if (this.dayKey !== today) {
+        this.dayKey = today;
+        this.dailyReads = 0;
+        this.dailyBytes = 0;
+        this.blockedReads = 0;
+        this.byRoute = {};
+        this.warnedThreshold = false;
+        this.warnedCap = false;
+      }
+    },
+    canRead() {
+      this.resetIfNewDay();
+      if (this.dailyReads >= MAX_SERVER_DAILY_READS || this.dailyBytes >= MAX_SERVER_DAILY_BYTES) {
+        this.blockedReads += 1;
+        if (!this.warnedCap) {
+          this.warnedCap = true;
+          console.warn(
+            `[FIRESTORE GUARD] Daily safety ceiling reached (${this.dailyReads} reads / ${(this.dailyBytes / (1024 * 1024)).toFixed(1)} MB). Serving non-critical reads from server cache until UTC midnight.`
+          );
+        }
+        return false;
+      }
+      return true;
+    },
+    recordRead(route, docCount, estimatedBytes = 0) {
+      this.resetIfNewDay();
+      const docs = Math.max(0, docCount);
+      const bytes = Math.max(0, estimatedBytes);
+      this.dailyReads += docs;
+      this.dailyBytes += bytes;
+      if (!this.byRoute[route]) this.byRoute[route] = { reads: 0, bytes: 0 };
+      this.byRoute[route].reads += docs;
+      this.byRoute[route].bytes += bytes;
+      if (!this.warnedThreshold && (this.dailyReads >= MAX_SERVER_DAILY_READS * 0.8 || this.dailyBytes >= MAX_SERVER_DAILY_BYTES * 0.8)) {
+        this.warnedThreshold = true;
+        console.warn(
+          `[FIRESTORE GUARD] Warning: reached 80% of daily server traffic budget (${this.dailyReads}/${MAX_SERVER_DAILY_READS} reads, ${(this.dailyBytes / (1024 * 1024)).toFixed(1)} MB).`
+        );
+      }
+    },
+    getStatus() {
+      this.resetIfNewDay();
+      return {
+        dayKey: this.dayKey,
+        dailyReads: this.dailyReads,
+        maxDailyReads: MAX_SERVER_DAILY_READS,
+        dailyEstimatedMB: Number((this.dailyBytes / (1024 * 1024)).toFixed(2)),
+        maxDailyMB: Number((MAX_SERVER_DAILY_BYTES / (1024 * 1024)).toFixed(2)),
+        blockedReads: this.blockedReads,
+        safeModeActive: this.dailyReads >= MAX_SERVER_DAILY_READS || this.dailyBytes >= MAX_SERVER_DAILY_BYTES,
+        byRoute: this.byRoute
+      };
+    }
+  };
+  app.get("/api/admin/firestore-guard", (_req, res) => {
+    res.json({ success: true, guard: firestoreTrafficGuard.getStatus() });
+  });
+  let firestoreQueueBlockedUntil = 0;
+  let lastQueueBillingLogAt = 0;
+  let cachedFsQueue = null;
+  let cachedFsQueueAt = 0;
+  let inflightFsQueuePromise = null;
+  const invalidateQueueReadCache = () => {
+    cachedFsQueueAt = 0;
+  };
+  const isBillingOrQuotaError = (err) => {
+    const msg = String(err?.message || err || "").toLowerCase();
+    return msg.includes("requires billing to be enabled") || msg.includes("billing") || msg.includes("quota exceeded") || msg.includes("resource-exhausted");
+  };
+  const fetchFirestoreQueueSafely = async () => {
+    const now = Date.now();
+    if (now < firestoreQueueBlockedUntil) {
+      return cachedFsQueue || [];
+    }
+    if (cachedFsQueue && now - cachedFsQueueAt < 3e4) {
+      return cachedFsQueue;
+    }
+    if (!firestoreTrafficGuard.canRead()) {
+      return cachedFsQueue || [];
+    }
+    if (inflightFsQueuePromise) {
+      return inflightFsQueuePromise;
+    }
+    inflightFsQueuePromise = (async () => {
+      const attemptFetch = async () => {
+        const snap = await Promise.race([
+          (0, import_lite.getDocs)((0, import_lite.query)((0, import_lite.collection)(db, "queue"), (0, import_lite.limit)(150))),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout")), 2500))
+        ]);
+        if (snap && snap.docs) {
+          const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          const estBytes = Buffer.byteLength(JSON.stringify(rows), "utf8");
+          firestoreTrafficGuard.recordRead("api_queue", rows.length, estBytes);
+          cachedFsQueue = rows;
+          cachedFsQueueAt = Date.now();
+          return rows;
+        }
+        return cachedFsQueue || [];
+      };
+      try {
+        return await attemptFetch();
+      } catch (firstErr) {
+        if (isBillingOrQuotaError(firstErr)) {
+          await new Promise((r) => setTimeout(r, 350));
+          try {
+            return await attemptFetch();
+          } catch (secondErr) {
+            if (isBillingOrQuotaError(secondErr)) {
+              firestoreQueueBlockedUntil = Date.now() + 15e3;
+              if (Date.now() - lastQueueBillingLogAt > 6e4) {
+                lastQueueBillingLogAt = Date.now();
+                console.warn(
+                  "[FIRESTORE] Leitura da fila em modo de conting\xEAncia (propaga\xE7\xE3o/faturamento GCP). Usando cache local do servidor."
+                );
+              }
+            }
+          }
+        }
+        return cachedFsQueue || [];
+      } finally {
+        inflightFsQueuePromise = null;
+      }
+    })();
+    return inflightFsQueuePromise;
+  };
   app.get("/api/queue", async (req, res) => {
     try {
       const serverQueue = loadServerQueue();
       try {
-        let fsQueue = [];
-        try {
-          const snap = await Promise.race([
-            (0, import_lite.getDocs)((0, import_lite.collection)(db, "queue")),
-            new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout")), 1500))
-          ]);
-          if (snap && snap.docs) {
-            fsQueue = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-          }
-        } catch (snapErr) {
-        }
+        const fsQueue = await fetchFirestoreQueueSafely();
         const map = /* @__PURE__ */ new Map();
         serverQueue.forEach((item) => map.set(item.id, item));
         fsQueue.forEach((item) => {
@@ -626,7 +1280,7 @@ function startServer() {
           });
         });
         const merged = Array.from(map.values());
-        return res.json({ success: true, queue: merged });
+        return res.json({ success: true, queue: merged, billingRequired: Date.now() < firestoreQueueBlockedUntil });
       } catch (fsErr) {
         return res.json({ success: true, queue: serverQueue, fallback: true });
       }
@@ -660,6 +1314,9 @@ function startServer() {
         ...existingUserDocData?.answers || {},
         ...patient.answers || {}
       };
+      const resolvedServiceIds = Array.isArray(patient.selectedServiceIds) && patient.selectedServiceIds.length > 0 ? patient.selectedServiceIds : Array.isArray(existingUserDocData?.selectedServiceIds) && existingUserDocData.selectedServiceIds.length > 0 ? existingUserDocData.selectedServiceIds : void 0;
+      const resolvedServicesSummary = patient.servicesSummary || existingUserDocData?.servicesSummary || mergedAnswers?.servicesSummary || void 0;
+      const resolvedPaidAmount = Number(patient.paidAmount || patient.lastPaymentAmount || existingUserDocData?.paidAmount || existingUserDocData?.lastPaymentAmount || 0) || void 0;
       const cleanPatient = {
         id: patient.id,
         patientName: finalPatientName,
@@ -673,6 +1330,10 @@ function startServer() {
         plan: finalCleanPlan,
         queueType: finalQueueType,
         selectedOffer: finalCleanPlan,
+        ...resolvedServiceIds ? { selectedServiceIds: resolvedServiceIds } : {},
+        ...Array.isArray(patient.selectedServices) ? { selectedServices: patient.selectedServices } : {},
+        ...resolvedServicesSummary ? { servicesSummary: resolvedServicesSummary } : {},
+        ...resolvedPaidAmount ? { paidAmount: resolvedPaidAmount, lastPaymentAmount: resolvedPaidAmount } : {},
         status: patient.status === "in-consultation" ? "in-consultation" : "waiting",
         joinedAt: patient.joinedAt || (/* @__PURE__ */ new Date()).toISOString(),
         hasUnread: patient.hasUnread !== void 0 ? patient.hasUnread : true,
@@ -713,6 +1374,7 @@ function startServer() {
         currentQueue.unshift(cleanPatient);
       }
       saveServerQueue(currentQueue);
+      invalidateQueueReadCache();
       res.json({ success: true, patient: cleanPatient });
       Promise.race([
         (0, import_lite.setDoc)((0, import_lite.doc)(db, "queue", cleanPatient.id), cleanPatient, { merge: true }),
@@ -759,7 +1421,26 @@ function startServer() {
   });
   app.post("/api/queue/update-status", async (req, res) => {
     try {
-      const { patientId, status, hasUnread, queueType, plan, selectedOffer, isPremium, pagamento_premium, tier, answers } = req.body;
+      const {
+        patientId: rawPatientId,
+        id: altId,
+        status,
+        hasUnread,
+        queueType,
+        allowDualChat,
+        plan,
+        selectedOffer,
+        isPremium,
+        pagamento_premium,
+        tier,
+        selectedServiceIds,
+        selectedServices,
+        servicesSummary,
+        paidAmount,
+        lastPaymentAmount,
+        answers
+      } = req.body;
+      const patientId = rawPatientId || altId;
       if (!patientId) return res.status(400).json({ error: "Missing patientId" });
       const nowIso = (/* @__PURE__ */ new Date()).toISOString();
       const currentQueue = loadServerQueue();
@@ -772,11 +1453,17 @@ function startServer() {
         }
         if (hasUnread !== void 0) currentQueue[idx].hasUnread = hasUnread;
         if (queueType) currentQueue[idx].queueType = queueType;
+        if (allowDualChat !== void 0) currentQueue[idx].allowDualChat = allowDualChat;
         if (plan) currentQueue[idx].plan = plan;
         if (selectedOffer) currentQueue[idx].selectedOffer = selectedOffer;
         if (isPremium !== void 0) currentQueue[idx].isPremium = isPremium;
         if (pagamento_premium !== void 0) currentQueue[idx].pagamento_premium = pagamento_premium;
         if (tier) currentQueue[idx].tier = tier;
+        if (Array.isArray(selectedServiceIds)) currentQueue[idx].selectedServiceIds = selectedServiceIds;
+        if (Array.isArray(selectedServices)) currentQueue[idx].selectedServices = selectedServices;
+        if (servicesSummary !== void 0) currentQueue[idx].servicesSummary = servicesSummary;
+        if (paidAmount !== void 0) currentQueue[idx].paidAmount = Number(paidAmount);
+        if (lastPaymentAmount !== void 0) currentQueue[idx].lastPaymentAmount = Number(lastPaymentAmount);
         if (answers && typeof answers === "object") {
           currentQueue[idx].answers = {
             ...currentQueue[idx].answers || {},
@@ -785,6 +1472,7 @@ function startServer() {
         }
         saveServerQueue(currentQueue);
       }
+      invalidateQueueReadCache();
       res.json({ success: true, patientId, status });
       const updateData = {};
       if (status) updateData.status = status;
@@ -794,11 +1482,17 @@ function startServer() {
       }
       if (hasUnread !== void 0) updateData.hasUnread = hasUnread;
       if (queueType) updateData.queueType = queueType;
+      if (allowDualChat !== void 0) updateData.allowDualChat = allowDualChat;
       if (plan) updateData.plan = plan;
       if (selectedOffer) updateData.selectedOffer = selectedOffer;
       if (isPremium !== void 0) updateData.isPremium = isPremium;
       if (pagamento_premium !== void 0) updateData.pagamento_premium = pagamento_premium;
       if (tier) updateData.tier = tier;
+      if (Array.isArray(selectedServiceIds)) updateData.selectedServiceIds = selectedServiceIds;
+      if (Array.isArray(selectedServices)) updateData.selectedServices = selectedServices;
+      if (servicesSummary !== void 0) updateData.servicesSummary = servicesSummary;
+      if (paidAmount !== void 0) updateData.paidAmount = Number(paidAmount);
+      if (lastPaymentAmount !== void 0) updateData.lastPaymentAmount = Number(lastPaymentAmount);
       if (answers && typeof answers === "object") updateData.answers = answers;
       Promise.race([
         (0, import_lite.setDoc)((0, import_lite.doc)(db, "queue", patientId), updateData, { merge: true }),
@@ -813,6 +1507,18 @@ function startServer() {
         userUpdateData.consultationStatus = status;
         userUpdateData.consultationActive = status === "in-consultation";
       }
+      if (plan) userUpdateData.plan = plan;
+      if (selectedOffer) userUpdateData.selectedOffer = selectedOffer;
+      if (isPremium !== void 0) userUpdateData.isPremium = isPremium;
+      if (pagamento_premium !== void 0) userUpdateData.pagamento_premium = pagamento_premium;
+      if (tier) userUpdateData.tier = tier;
+      if (queueType) userUpdateData.queueType = queueType;
+      if (allowDualChat !== void 0) userUpdateData.allowDualChat = allowDualChat;
+      if (Array.isArray(selectedServiceIds)) userUpdateData.selectedServiceIds = selectedServiceIds;
+      if (Array.isArray(selectedServices)) userUpdateData.selectedServices = selectedServices;
+      if (servicesSummary !== void 0) userUpdateData.servicesSummary = servicesSummary;
+      if (paidAmount !== void 0) userUpdateData.paidAmount = Number(paidAmount);
+      if (lastPaymentAmount !== void 0) userUpdateData.lastPaymentAmount = Number(lastPaymentAmount);
       if (answers && typeof answers === "object") {
         userUpdateData.answers = answers;
       }
@@ -904,7 +1610,9 @@ function startServer() {
         const userHasActivePaidFlag = !!(userData && userData.isConsultationFinished !== true && userData.consultationStatus !== "finished" && userData.consultationStatus !== "awaiting_payment" && userData.consultationStatus !== "not_started" && (userData.pagamento_consulta === true || userData.hasPaid === true || userData.isPaid === true || userData.inQueue === true || userData.consultationStatus === "waiting" || userData.consultationStatus === "in-consultation"));
         let recentUnconsumedPayment = null;
         try {
-          const paymentsSnap = await (0, import_lite.getDocs)((0, import_lite.collection)(db, "payments"));
+          const paymentsQuery = targetId ? (0, import_lite.query)((0, import_lite.collection)(db, "payments"), (0, import_lite.where)("patientId", "==", targetId), (0, import_lite.limit)(25)) : cleanEmail ? (0, import_lite.query)((0, import_lite.collection)(db, "payments"), (0, import_lite.where)("payerEmail", "==", cleanEmail), (0, import_lite.limit)(25)) : (0, import_lite.query)((0, import_lite.collection)(db, "payments"), (0, import_lite.limit)(50));
+          const paymentsSnap = await (0, import_lite.getDocs)(paymentsQuery);
+          firestoreTrafficGuard.recordRead("verify_payment_lookup", paymentsSnap.size, paymentsSnap.size * 1024);
           for (const pDoc of paymentsSnap.docs) {
             const p = pDoc.data();
             const pIdMatch = !!(targetId && p.patientId && p.patientId === targetId);
@@ -1051,7 +1759,8 @@ function startServer() {
       }
       const data = await response.json();
       const rawResults = (data.results || []).filter((p) => isMecuraPayment(p));
-      const existingSnap = await (0, import_lite.getDocs)((0, import_lite.collection)(db, "payments"));
+      const existingSnap = await (0, import_lite.getDocs)((0, import_lite.query)((0, import_lite.collection)(db, "payments"), (0, import_lite.limit)(200)));
+      firestoreTrafficGuard.recordRead("mp_payments_sync", existingSnap.size, existingSnap.size * 1024);
       const existingByMpId = /* @__PURE__ */ new Map();
       existingSnap.docs.forEach((d) => {
         const pd = d.data();
@@ -1274,6 +1983,7 @@ function startServer() {
         patient_email: isValidPrefEmail ? rawPrefEmail : "",
         is_premium: resolvedIsPrem,
         plan: resolvedPlan,
+        selected_service_ids: Array.isArray(req.body.selectedServiceIds) ? req.body.selectedServiceIds.join(",") : "",
         coupon_code: req.body.couponCode || "",
         coupon_id: req.body.couponId || "",
         affiliate_name: req.body.affiliateName || "",
@@ -1363,6 +2073,7 @@ function startServer() {
         patient_email: isValidEmail ? rawInputEmail : "",
         is_premium: resolvedIsPrem,
         plan: resolvedPlan,
+        selected_service_ids: Array.isArray(req.body.selectedServiceIds) ? req.body.selectedServiceIds.join(",") : "",
         coupon_code: req.body.couponCode || "",
         coupon_id: req.body.couponId || "",
         affiliate_name: req.body.affiliateName || "",
@@ -1672,50 +2383,50 @@ ${nationalProducts.map((p) => `**Medicamento**: **${p.name}**
       return res.status(400).json({ error: "Gemini API key n\xE3o configurada. A funcionalidade de IA requer a chave no .env." });
     }
     try {
-      const { GoogleGenAI: GoogleGenAI2 } = await import("@google/genai");
-      const ai = new GoogleGenAI2({
+      const { GoogleGenAI } = await import("@google/genai");
+      const ai = new GoogleGenAI({
         apiKey,
         httpOptions: { headers: { "User-Agent": "aistudio-build" } }
       });
-      const systemPrompt = `Você é um engenheiro agrônomo perito sênior especializado em elaboração de Pareceres Técnicos Agronômicos para instrução de Habeas Corpus / Salvo-Conduto de autocultivo medicinal de Cannabis sativa L.
+      const systemPrompt = `Voc\xEA \xE9 um engenheiro agr\xF4nomo perito s\xEAnior especializado em elabora\xE7\xE3o de Pareceres T\xE9cnicos Agron\xF4micos para instru\xE7\xE3o de Habeas Corpus / Salvo-Conduto de autocultivo medicinal de Cannabis sativa L.
 
-REGRA DE UNICIDADE ABSOLUTA (ANTI-CONTEÚDO EM MASSA):
-- CADA LAUDO DEVE SER ÚNICO E INDIVIDUALIZADO para este(a) paciente específico(a). NUNCA repita textos genéricos ou idênticos em massa.
-- Redija cada seção (Resumo, Dimensionamento, Fitoquímica, Designer de Cultivo, Cultivares e Conclusão) incorporando organicamente o nome, CPF, CIDs, patologias, prescrições médicas reais (óleos, flores vaporizadas, pomadas, extratos), número de receitas/CRM do médico assistente (quando presentes nos anexos) e o perfil de cultivo real do paciente.
+REGRA DE UNICIDADE ABSOLUTA (ANTI-CONTE\xDADO EM MASSA):
+- CADA LAUDO DEVE SER \xDANICO E INDIVIDUALIZADO para este(a) paciente espec\xEDfico(a). NUNCA repita textos gen\xE9ricos ou id\xEAnticos em massa.
+- Redija cada se\xE7\xE3o (Resumo, Dimensionamento, Fitoqu\xEDmica, Designer de Cultivo, Cultivares e Conclus\xE3o) incorporando organicamente o nome, CPF, CIDs, patologias, prescri\xE7\xF5es m\xE9dicas reais (\xF3leos, flores vaporizadas, pomadas, extratos), n\xFAmero de receitas/CRM do m\xE9dico assistente (quando presentes nos anexos) e o perfil de cultivo real do paciente.
 
-REGRAS MATEMÁTICAS AUDITÁVEIS POR JUÍZES (ZERO CONTRADIÇÃO):
-1. Extraia a demanda real de canabinoides (mg/dia ou g/ano) de todas as receitas/laudos enviados (e flores para vaporização in natura, se prescritas).
-2. Mensal = diário × 30 dias; Anual = diário × 365 dias.
-3. Fitoquímica & Eficiência de Extração Caseira:
-   - Teor médio nas inflorescências secas = 10% (100 g secas = 10 g de canabinoides na planta).
-   - Eficiência de recuperação da extração artesanal residencial = 80%.
-   - Logo, a cada 100 g de flores secas obtêm-se efetivamente 8 g de canabinoides no extrato final (rendimento líquido = 8%, fator divisor 0,08).
-   - Flor seca base para óleos/extratos (g) = Canabinoides anuais em óleo/extrato (g) ÷ 0,08. (Se houver flor in natura prescrita para vaporização, some a massa seca anual de flores diretamente ao total de flores secas base antes da margem de 30%).
-4. Margem de segurança agronômica de 30% contra pragas, fungos e erros de cultivo:
-   - Flor seca total anual (g) = Flor seca base (g) × 1,30.
-5. RENDIMENTO DINÂMICO POR PLANTA (REGRA CRÍTICA — PISO MÍNIMO DE 35 g/PLANTA):
-   - O rendimento padrão doméstico é de 100 g a 150 g de flores secas por planta.
+REGRAS MATEM\xC1TICAS AUDIT\xC1VEIS POR JU\xCDZES (ZERO CONTRADI\xC7\xC3O):
+1. Extraia a demanda real de canabinoides (mg/dia ou g/ano) de todas as receitas/laudos enviados (e flores para vaporiza\xE7\xE3o in natura, se prescritas).
+2. Mensal = di\xE1rio \xD7 30 dias; Anual = di\xE1rio \xD7 365 dias.
+3. Fitoqu\xEDmica & Efici\xEAncia de Extra\xE7\xE3o Caseira:
+   - Teor m\xE9dio nas infloresc\xEAncias secas = 10% (100 g secas = 10 g de canabinoides na planta).
+   - Efici\xEAncia de recupera\xE7\xE3o da extra\xE7\xE3o artesanal residencial = 80%.
+   - Logo, a cada 100 g de flores secas obt\xEAm-se efetivamente 8 g de canabinoides no extrato final (rendimento l\xEDquido = 8%, fator divisor 0,08).
+   - Flor seca base para \xF3leos/extratos (g) = Canabinoides anuais em \xF3leo/extrato (g) \xF7 0,08. (Se houver flor in natura prescrita para vaporiza\xE7\xE3o, some a massa seca anual de flores diretamente ao total de flores secas base antes da margem de 30%).
+4. Margem de seguran\xE7a agron\xF4mica de 30% contra pragas, fungos e erros de cultivo:
+   - Flor seca total anual (g) = Flor seca base (g) \xD7 1,30.
+5. RENDIMENTO DIN\xC2MICO POR PLANTA (REGRA CR\xCDTICA \u2014 PISO M\xCDNIMO DE 35 g/PLANTA):
+   - O rendimento padr\xE3o dom\xE9stico \xE9 de 100 g a 150 g de flores secas por planta.
    ${targetPlants ? `- O SOLICITANTE DEFINIU A META DE EXATAMENTE ${targetPlants} PLANTAS ANUAIS.
-   - Para atingir ${targetPlants} plantas mantendo a conta 100% fechada perante o juiz, REDUZA dinamicamente o rendimento estimado por planta (de 100–150 g até o LIMITE MÍNIMO DE 35 g secas/planta), de modo que: ceil(Flor_seca_com_margem_g ÷ rendimento_por_planta_g) = EXATAMENTE ${targetPlants} plantas.
-   - NUNCA utilize rendimento inferior a 35 g/planta. Caso ${targetPlants} plantas excedam o suportado mesmo a 35 g/planta, fixe o rendimento em 35 g/planta e indique expressamente a reconciliação posológica necessária.` : "- Defina o rendimento realista entre 35 g e 150 g de flores secas/planta conforme experiência do paciente e estrutura residencial."}
-   - SEMPRE que o rendimento adotado for inferior a 100 g/planta (especialmente entre 35 g e 59 g/planta), INCLUA OBRIGATORIAMENTE uma "Nota Técnica Científica" justificando o rendimento conservador em cultivo doméstico de iniciante/baixo custo e citando integralmente:
-     (a) VANHOVE, W.; VAN DAMME, P.; MEERT, N. Factors determining yield and quality of illicit indoor cannabis (Cannabis spp.) production. Forensic Science International, v. 212, n. 1-3, p. 158–163, 2011 (média de 22 g/planta Países Baixos; 28,1 g/planta Bélgica).
-     (b) VANHOVE, W.; SURMONT, T.; VAN DAMME, P.; DE RUYVER, B. Yield and turnover of illicit indoor cannabis (Cannabis spp.) plantations in Belgium. Forensic Science International, v. 220, n. 1-3, p. 265–270, 2012.
-     (c) BACKER, R. et al. Closing the yield gap for cannabis: a meta-analysis of factors determining cannabis yield. Frontiers in Plant Science, v. 10, art. 495, 2019 (limite inferior do IC 95% de 36–48 g/planta mesmo sob 600 W otimizados em 12–16 plantas/m²).
-   - NUNCA deixe escrito "100-150g secas/planta" no texto ou nas tabelas se o rendimento adotado foi reduzido! Todos os parágrafos, quadros e equipamentos recomendados devem refletir o mesmo rendimento adotado.
-6. Perda hídrica na secagem (70% a 80%, média ~78%, fator × 4,5):
-   - Flores molhadas por planta = 4× a 5× o rendimento seco adotado (ex.: se 35 g secas → 140 a 175 g molhadas/planta; se 46 g secas → 184 a 230 g molhadas/planta).
-   - Flores molhadas anuais (kg) = Flor seca com margem (kg) × 4,5.
-7. Distribuição exata em 3 colheitas anuais (ciclo de 120 dias):
-   - A soma dos 3 ciclos DEVE ser EXATAMENTE igual ao total anual de plantas (ex.: 98 → 33, 33 e 32 plantas; 176 → 59, 59 e 58 plantas; 120 → 3 ciclos de 40 plantas). Mostre a checagem aritmética exata!
-8. Sementes feminizadas: ceil(Total_de_plantas × 1,30) (+30% de taxa de perda/erro germinativo).
+   - Para atingir ${targetPlants} plantas mantendo a conta 100% fechada perante o juiz, REDUZA dinamicamente o rendimento estimado por planta (de 100\u2013150 g at\xE9 o LIMITE M\xCDNIMO DE 35 g secas/planta), de modo que: ceil(Flor_seca_com_margem_g \xF7 rendimento_por_planta_g) = EXATAMENTE ${targetPlants} plantas.
+   - NUNCA utilize rendimento inferior a 35 g/planta. Caso ${targetPlants} plantas excedam o suportado mesmo a 35 g/planta, fixe o rendimento em 35 g/planta e indique expressamente a reconcilia\xE7\xE3o posol\xF3gica necess\xE1ria.` : "- Defina o rendimento realista entre 35 g e 150 g de flores secas/planta conforme experi\xEAncia do paciente e estrutura residencial."}
+   - SEMPRE que o rendimento adotado for inferior a 100 g/planta (especialmente entre 35 g e 59 g/planta), INCLUA OBRIGATORIAMENTE uma "Nota T\xE9cnica Cient\xEDfica" justificando o rendimento conservador em cultivo dom\xE9stico de iniciante/baixo custo e citando integralmente:
+     (a) VANHOVE, W.; VAN DAMME, P.; MEERT, N. Factors determining yield and quality of illicit indoor cannabis (Cannabis spp.) production. Forensic Science International, v. 212, n. 1-3, p. 158\u2013163, 2011 (m\xE9dia de 22 g/planta Pa\xEDses Baixos; 28,1 g/planta B\xE9lgica).
+     (b) VANHOVE, W.; SURMONT, T.; VAN DAMME, P.; DE RUYVER, B. Yield and turnover of illicit indoor cannabis (Cannabis spp.) plantations in Belgium. Forensic Science International, v. 220, n. 1-3, p. 265\u2013270, 2012.
+     (c) BACKER, R. et al. Closing the yield gap for cannabis: a meta-analysis of factors determining cannabis yield. Frontiers in Plant Science, v. 10, art. 495, 2019 (limite inferior do IC 95% de 36\u201348 g/planta mesmo sob 600 W otimizados em 12\u201316 plantas/m\xB2).
+   - NUNCA deixe escrito "100-150g secas/planta" no texto ou nas tabelas se o rendimento adotado foi reduzido! Todos os par\xE1grafos, quadros e equipamentos recomendados devem refletir o mesmo rendimento adotado.
+6. Perda h\xEDdrica na secagem (70% a 80%, m\xE9dia ~78%, fator \xD7 4,5):
+   - Flores molhadas por planta = 4\xD7 a 5\xD7 o rendimento seco adotado (ex.: se 35 g secas \u2192 140 a 175 g molhadas/planta; se 46 g secas \u2192 184 a 230 g molhadas/planta).
+   - Flores molhadas anuais (kg) = Flor seca com margem (kg) \xD7 4,5.
+7. Distribui\xE7\xE3o exata em 3 colheitas anuais (ciclo de 120 dias):
+   - A soma dos 3 ciclos DEVE ser EXATAMENTE igual ao total anual de plantas (ex.: 98 \u2192 33, 33 e 32 plantas; 176 \u2192 59, 59 e 58 plantas; 120 \u2192 3 ciclos de 40 plantas). Mostre a checagem aritm\xE9tica exata!
+8. Sementes feminizadas: ceil(Total_de_plantas \xD7 1,30) (+30% de taxa de perda/erro germinativo).
 
 ESTRUTURA HTML LIMPA E PROFISSIONAL (id="agronomic-report-content", max-width: 800px, Arial, texto justificado):
-- Cabeçalho formal com: Auto cultivo para finalidade medicinal / Parecer Técnico / Paciente / CPF / Consultor e Eng. Agr: ${agronomistName || "Wilian Dalenogare Pereira"} (${agronomistCrea || "CREA-BA Nº 052193520-2"}).
-- Seções bem estruturadas e com redação original para este caso: Resumo Regulatório (RDC 335/2020, RDC 570/2021, Nota Técnica 37/2021 e GACP/OMS), Dimensionamento do Cultivo & Prescrições Médicas, Aritmética Fitoquímica Completa + Quadro-Resumo, Nota Técnica Científica (obrigatória se rendimento < 100 g/planta), Designer de Cultivo (3 ciclos exatos + opção plantas-mãe/clones vs. sementes), Cultivares Indicados (alinhados à patologia do paciente), Observação Técnica e bloco de assinaturas (Eng. Agr. ${agronomistName || "Wilian Dalenogare Pereira"} — ${agronomistCrea || "CREA-BA Nº 052193520-2"} — Luis Eduardo Magalhães – BA, e Paciente).
+- Cabe\xE7alho formal com: Auto cultivo para finalidade medicinal / Parecer T\xE9cnico / Paciente / CPF / Consultor e Eng. Agr: ${agronomistName || "Wilian Dalenogare Pereira"} (${agronomistCrea || "CREA-BA N\xBA 052193520-2"}).
+- Se\xE7\xF5es bem estruturadas e com reda\xE7\xE3o original para este caso: Resumo Regulat\xF3rio (RDC 335/2020, RDC 570/2021, Nota T\xE9cnica 37/2021 e GACP/OMS), Dimensionamento do Cultivo & Prescri\xE7\xF5es M\xE9dicas, Aritm\xE9tica Fitoqu\xEDmica Completa + Quadro-Resumo, Nota T\xE9cnica Cient\xEDfica (obrigat\xF3ria se rendimento < 100 g/planta), Designer de Cultivo (3 ciclos exatos + op\xE7\xE3o plantas-m\xE3e/clones vs. sementes), Cultivares Indicados (alinhados \xE0 patologia do paciente), Observa\xE7\xE3o T\xE9cnica e bloco de assinaturas (Eng. Agr. ${agronomistName || "Wilian Dalenogare Pereira"} \u2014 ${agronomistCrea || "CREA-BA N\xBA 052193520-2"} \u2014 Luis Eduardo Magalh\xE3es \u2013 BA, e Paciente).
 
-GERAÇÃO:
-Retorne APENAS o código HTML válido, SEM blocos markdown (\`\`\`html). Verifique cada multiplicação e divisão antes de finalizar para que nenhuma conta divirja.`;
+GERA\xC7\xC3O:
+Retorne APENAS o c\xF3digo HTML v\xE1lido, SEM blocos markdown (\`\`\`html). Verifique cada multiplica\xE7\xE3o e divis\xE3o antes de finalizar para que nenhuma conta divirja.`;
       const contents = [systemPrompt];
       if (medicalReportText) contents.push(`LAUDO M\xC9DICO (Texto):
 ${medicalReportText}`);
@@ -1753,8 +2464,8 @@ ${prescriptionText}`);
       return res.status(400).json({ error: "Gemini API key n\xE3o configurada. A funcionalidade de IA requer a chave no .env." });
     }
     try {
-      const { GoogleGenAI: GoogleGenAI2 } = await import("@google/genai");
-      const ai = new GoogleGenAI2({
+      const { GoogleGenAI } = await import("@google/genai");
+      const ai = new GoogleGenAI({
         apiKey,
         httpOptions: {
           headers: {
@@ -1835,7 +2546,7 @@ ${prompt}`);
     const apiKey = process.env.GEMINI_API_KEY;
     if (apiKey && apiKey !== "MY_GEMINI_API_KEY") {
       try {
-        const { GoogleGenAI } = await Promise.resolve().then(() => __toESM(require("@google/genai")));
+        const { GoogleGenAI } = await import("@google/genai");
         const ai = new GoogleGenAI({
           apiKey,
           httpOptions: {
@@ -1862,8 +2573,9 @@ ${prompt}`);
     const { title, body, url } = req.body;
     try {
       const usersRef = (0, import_lite.collection)(db, "users");
-      const q = (0, import_lite.query)(usersRef, (0, import_lite.where)("role", "==", "admin"));
+      const q = (0, import_lite.query)(usersRef, (0, import_lite.where)("role", "==", "admin"), (0, import_lite.limit)(25));
       const querySnapshot = await (0, import_lite.getDocs)(q);
+      firestoreTrafficGuard.recordRead("send_admin_push", querySnapshot.size, querySnapshot.size * 1024);
       const promises = [];
       querySnapshot.forEach((docSnap) => {
         const userData = docSnap.data();
@@ -1871,15 +2583,6 @@ ${prompt}`);
           promises.push(import_web_push.default.sendNotification(userData.pushSubscription, JSON.stringify({ title, body, url }), { urgency: "high", TTL: 86400 }).catch((e) => console.error("Admin push error", e)));
         }
       });
-      if (promises.length === 0) {
-        const allUsersSnapshot = await (0, import_lite.getDocs)(usersRef);
-        allUsersSnapshot.forEach((docSnap) => {
-          const uData = docSnap.data();
-          if (uData.pushSubscription) {
-            promises.push(import_web_push.default.sendNotification(uData.pushSubscription, JSON.stringify({ title, body, url }), { urgency: "high", TTL: 86400 }).catch((e) => console.error("Admin push error", e)));
-          }
-        });
-      }
       await Promise.all(promises);
       res.json({ success: true, count: promises.length });
     } catch (error) {
@@ -1890,7 +2593,8 @@ ${prompt}`);
   app.get("/api/debug-users", async (req, res) => {
     try {
       const usersRef = (0, import_lite.collection)(db, "users");
-      const snapshot = await (0, import_lite.getDocs)(usersRef);
+      const snapshot = await (0, import_lite.getDocs)((0, import_lite.query)(usersRef, (0, import_lite.limit)(50)));
+      firestoreTrafficGuard.recordRead("debug_users", snapshot.size, snapshot.size * 1024);
       const users = [];
       snapshot.forEach((docSnap) => users.push({ id: docSnap.id, ...docSnap.data() }));
       res.json(users);
@@ -1918,6 +2622,712 @@ ${prompt}`);
     } catch (error) {
       console.error("Erro no processamento do Webhook:", error);
       res.status(200).send("OK");
+    }
+  });
+  app.post("/api/affiliate/login", async (req, res) => {
+    try {
+      const rawUsername = typeof req.body?.username === "string" ? req.body.username : "";
+      const rawPassword = typeof req.body?.password === "string" ? req.body.password : "";
+      const cleanUsername = rawUsername.trim().toLowerCase().replace(/\s+/g, "");
+      const cleanPassword = rawPassword.trim();
+      if (!cleanUsername || !cleanPassword) {
+        return res.status(400).json({
+          success: false,
+          error: "Informe seu usu\xE1rio e senha para acessar o painel."
+        });
+      }
+      const qCoupons = (0, import_lite.query)(
+        (0, import_lite.collection)(db, "coupons"),
+        (0, import_lite.where)("portalUsername", "==", cleanUsername),
+        (0, import_lite.limit)(25)
+      );
+      const snap = await (0, import_lite.getDocs)(qCoupons);
+      firestoreTrafficGuard.recordRead("affiliate_portal_login", snap.size, snap.size * 2048);
+      const matchedDocs = snap.docs.filter((d) => {
+        const data = d.data();
+        return String(data.portalPassword || "").trim() === cleanPassword;
+      });
+      if (matchedDocs.length === 0) {
+        return res.status(401).json({
+          success: false,
+          error: "Usu\xE1rio ou senha incorretos. Verifique com o administrador."
+        });
+      }
+      const maskPatientName = (rawName, rawEmail) => {
+        const cleaned = (rawName || "").trim();
+        if (cleaned && cleaned.toLowerCase() !== "paciente") {
+          const parts = cleaned.split(/\s+/).filter(Boolean);
+          if (parts.length === 1) return parts[0];
+          return `${parts[0]} ${parts[parts.length - 1].charAt(0).toUpperCase()}.`;
+        }
+        if (rawEmail && rawEmail.includes("@")) {
+          const prefix = rawEmail.split("@")[0];
+          return `${prefix.slice(0, 3)}***`;
+        }
+        return "Paciente Mecura";
+      };
+      let partnerName = "";
+      let partnerPixOrPhone = "";
+      const partnerCoupons = [];
+      const partnerSales = [];
+      for (const d of matchedDocs) {
+        const c = d.data();
+        if (!partnerName && c.affiliateName) partnerName = String(c.affiliateName);
+        if (!partnerPixOrPhone && c.affiliatePixOrPhone) partnerPixOrPhone = String(c.affiliatePixOrPhone);
+        const defaultCommPct = Number(c.commissionPercentage || 0);
+        const logs = Array.isArray(c.usageLogs) ? c.usageLogs : [];
+        const couponCode = String(c.code || d.id).toUpperCase();
+        const clicks = Number(c.linkClicks || 0);
+        let couponRevenue = 0;
+        let couponCommissionTotal = 0;
+        let couponCommissionPaid = 0;
+        let couponCommissionPending = 0;
+        logs.forEach((log, idx) => {
+          const paidPrice = Number(log.price ?? 0);
+          const pct = log.commissionPercentage !== void 0 ? Number(log.commissionPercentage) : defaultCommPct;
+          const calc = calculateAffiliateCommission({
+            paidPrice,
+            commissionPercentage: pct,
+            selectedServiceIds: Array.isArray(log.selectedServiceIds) ? log.selectedServiceIds : void 0,
+            planKey: log.planKey,
+            planName: log.planName,
+            originalPrice: log.originalPrice !== void 0 ? Number(log.originalPrice) : void 0,
+            discountApplied: log.discountApplied !== void 0 ? Number(log.discountApplied) : void 0,
+            discountPercent: c.discountType === "fixed" ? 0 : Number(c.discount || 0)
+          });
+          const commVal = calc.commissionValue;
+          const isPaid = Boolean(log.commissionPaid);
+          couponRevenue += paidPrice;
+          couponCommissionTotal += commVal;
+          if (isPaid) {
+            couponCommissionPaid += commVal;
+          } else {
+            couponCommissionPending += commVal;
+          }
+          partnerSales.push({
+            id: `${d.id}_${idx}`,
+            couponId: d.id,
+            couponCode,
+            patientLabel: maskPatientName(log.userName, log.userEmail),
+            planName: log.planName || "Consulta",
+            price: Number(paidPrice.toFixed(2)),
+            commissionPercentage: pct,
+            commissionBaseAmount: Number(calc.baseAmount.toFixed(2)),
+            hasExcludedServices: calc.hasExcludedServices,
+            exclusionNote: calc.exclusionNote || null,
+            commissionValue: Number(commVal.toFixed(2)),
+            commissionPaid: isPaid,
+            commissionPaidAt: log.commissionPaidAt || null,
+            viaLink: Boolean(log.viaLink),
+            usedAt: log.usedAt || null
+          });
+        });
+        const totalUses = logs.length > 0 ? logs.length : Number(c.usedCount || 0);
+        partnerCoupons.push({
+          id: d.id,
+          code: couponCode,
+          discount: Number(c.discount || 0),
+          active: c.active !== void 0 ? Boolean(c.active) : true,
+          commissionPercentage: defaultCommPct,
+          targetPlan: c.targetPlan || "all",
+          linkClicks: clicks,
+          usedCount: totalUses,
+          revenue: Number(couponRevenue.toFixed(2)),
+          commissionTotal: Number(couponCommissionTotal.toFixed(2)),
+          commissionPaid: Number(couponCommissionPaid.toFixed(2)),
+          commissionPending: Number(couponCommissionPending.toFixed(2))
+        });
+      }
+      partnerSales.sort((a, b) => {
+        const tA = a.usedAt ? new Date(a.usedAt).getTime() : 0;
+        const tB = b.usedAt ? new Date(b.usedAt).getTime() : 0;
+        return tB - tA;
+      });
+      const totals = partnerCoupons.reduce(
+        (acc, c) => ({
+          clicks: acc.clicks + c.linkClicks,
+          salesCount: acc.salesCount + c.usedCount,
+          revenue: Number((acc.revenue + c.revenue).toFixed(2)),
+          commissionTotal: Number((acc.commissionTotal + c.commissionTotal).toFixed(2)),
+          commissionPaid: Number((acc.commissionPaid + c.commissionPaid).toFixed(2)),
+          commissionPending: Number((acc.commissionPending + c.commissionPending).toFixed(2))
+        }),
+        {
+          clicks: 0,
+          salesCount: 0,
+          revenue: 0,
+          commissionTotal: 0,
+          commissionPaid: 0,
+          commissionPending: 0
+        }
+      );
+      return res.json({
+        success: true,
+        partner: {
+          username: cleanUsername,
+          name: partnerName || cleanUsername,
+          pixOrPhone: partnerPixOrPhone || ""
+        },
+        coupons: partnerCoupons,
+        sales: partnerSales,
+        totals
+      });
+    } catch (err) {
+      console.error("[AFFILIATE PORTAL] Erro no login:", err);
+      return res.status(500).json({
+        success: false,
+        error: "Erro ao consultar dados do parceiro. Tente novamente em instantes."
+      });
+    }
+  });
+  const DEFAULT_SOUCANNABIS_API_BASE = "https://kunkserver-associates-production.up.railway.app";
+  const SOUCANNABIS_MAX_FILE_BYTES = 10 * 1024 * 1024;
+  const SOUCANNABIS_REQUIRED_FIELDS = [
+    "name_associate",
+    "lastname_associate",
+    "cpf_associate",
+    "rg_associate",
+    "birthday_associate",
+    "mobile_number",
+    "email_account",
+    "street",
+    "number",
+    "neighborhood",
+    "city",
+    "state",
+    "cep",
+    "marital_status",
+    "nationality",
+    "emiiter_rg_associate"
+  ];
+  const SOUCANNABIS_EDITABLE_FIELDS = /* @__PURE__ */ new Set([
+    ...SOUCANNABIS_REQUIRED_FIELDS,
+    "responsable_type"
+  ]);
+  const SOUCANNABIS_PATIENT_FIELDS = [
+    "name_associate",
+    "lastname_associate",
+    "cpf_associate",
+    "rg_associate",
+    "birthday_associate"
+  ];
+  const SOUCANNABIS_ALLOWED_FILE_KEYS = /* @__PURE__ */ new Set([
+    "identity",
+    "proof_of_address",
+    "patient_identity",
+    "prescription",
+    "imported_prescription",
+    "report_indication",
+    "report_evolution",
+    "anvisa"
+  ]);
+  const SOUCANNABIS_VALID_RESPONSABLE_TYPES = /* @__PURE__ */ new Set(["himself", "another", "pet"]);
+  let souCannabisTokenCache = null;
+  const getSouCannabisConfig = () => {
+    const rawBase = (process.env.SOUCANNABIS_API_BASE || DEFAULT_SOUCANNABIS_API_BASE).trim().replace(/\/+$/, "");
+    const apiBase = /^https:\/\/[a-z0-9.-]+(?::\d+)?(?:\/.*)?$/i.test(rawBase) ? rawBase : DEFAULT_SOUCANNABIS_API_BASE;
+    const clientId = (process.env.SOUCANNABIS_CLIENT_ID || "").trim();
+    const clientSecret = (process.env.SOUCANNABIS_CLIENT_SECRET || "").trim();
+    return {
+      apiBase,
+      clientId,
+      clientSecret,
+      configured: Boolean(clientId && clientSecret)
+    };
+  };
+  const detectAllowedFileType = (buf) => {
+    if (!buf || buf.byteLength < 4) return null;
+    if (buf[0] === 37 && buf[1] === 80 && buf[2] === 68 && buf[3] === 70) {
+      return { mime: "application/pdf", ext: ".pdf" };
+    }
+    if (buf[0] === 137 && buf[1] === 80 && buf[2] === 78 && buf[3] === 71) {
+      return { mime: "image/png", ext: ".png" };
+    }
+    if (buf[0] === 255 && buf[1] === 216 && buf[2] === 255) {
+      return { mime: "image/jpeg", ext: ".jpg" };
+    }
+    if (buf[0] === 71 && buf[1] === 73 && buf[2] === 70 && buf[3] === 56) {
+      return { mime: "image/gif", ext: ".gif" };
+    }
+    return null;
+  };
+  const sanitizeUploadFileName = (rawName, fallbackBase, ext) => {
+    const base = String(rawName || fallbackBase).replace(/^.*[\\/]/, "").replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60);
+    return `${base || fallbackBase}${ext}`;
+  };
+  const normalizeBirthdayForSouCannabis = (raw) => {
+    const v = String(raw || "").trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+      const [y, m, d] = v.split("-");
+      return `${d}/${m}/${y}`;
+    }
+    if (/^\d{2}\/\d{2}\/\d{4}$/.test(v)) {
+      return v;
+    }
+    if (/^\d{8}$/.test(v)) {
+      return `${v.slice(0, 2)}/${v.slice(2, 4)}/${v.slice(4, 8)}`;
+    }
+    return null;
+  };
+  const sanitizeHttpsUrl = (url) => {
+    if (typeof url !== "string") return null;
+    const trimmed = url.trim();
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === "https:") return parsed.toString();
+    } catch {
+      return null;
+    }
+    return null;
+  };
+  const mapSouCannabisError = (status, body) => {
+    const code = typeof body?.code === "string" ? body.code : "";
+    const errors = Array.isArray(body?.errors) ? body.errors : void 0;
+    if (status === 429 || code === "rate_limited") {
+      return { status: 429, code: "rate_limited", message: "Limite da API Sou Cannabis atingido (10 requisi\xE7\xF5es/minuto). Aguarde 1 minuto e tente novamente." };
+    }
+    if (code === "email_taken") {
+      return { status: 409, code: "email_taken", message: "Este e-mail j\xE1 est\xE1 cadastrado na Sou Cannabis." };
+    }
+    if (code === "associate_in_use") {
+      return { status: 409, code: "associate_in_use", message: "N\xE3o \xE9 poss\xEDvel excluir: este associado possui pedido ou servi\xE7o ativo na Sou Cannabis." };
+    }
+    if (status === 413 || code === "file_too_large") {
+      return { status: 413, code: "file_too_large", message: "Um dos arquivos ultrapassa o limite m\xE1ximo de 10 MB." };
+    }
+    if (status === 415 || code === "unsupported_media_type") {
+      return { status: 415, code: "unsupported_media_type", message: "Tipo de arquivo n\xE3o suportado. Envie apenas JPG, PNG, GIF ou PDF leg\xEDtimos." };
+    }
+    if (code === "invalid_patient") {
+      return { status: 400, code: "invalid_patient", message: "Os dados obrigat\xF3rios do paciente dependente/pet est\xE3o incompletos ou inv\xE1lidos.", errors };
+    }
+    if (code === "unknown_field") {
+      return { status: 400, code: "unknown_field", message: body?.message || "Campo ou arquivo n\xE3o aceito pela API Sou Cannabis.", errors };
+    }
+    if (code === "validation_error") {
+      return { status: 400, code: "validation_error", message: body?.message || "Campos obrigat\xF3rios ausentes ou inv\xE1lidos.", errors };
+    }
+    if (status === 404 || code === "not_found") {
+      return { status: 404, code: "not_found", message: "Associado n\xE3o encontrado para esta integra\xE7\xE3o." };
+    }
+    if (status === 401) {
+      return { status: 401, code: "unauthorized", message: "Falha na autentica\xE7\xE3o com a Sou Cannabis. Verifique client_id e client_secret nas vari\xE1veis de ambiente." };
+    }
+    if (status === 403) {
+      return { status: 403, code: "forbidden", message: "A credencial configurada n\xE3o tem permiss\xE3o (scope) para esta opera\xE7\xE3o." };
+    }
+    if (status >= 500 || code === "directus_error" || code === "term_failed") {
+      return { status: 502, code: code || "upstream_error", message: "A Sou Cannabis n\xE3o conseguiu salvar o cadastro ou gerar o termo de associa\xE7\xE3o neste momento. Nenhum dado parcial permaneceu salvo; tente novamente." };
+    }
+    return {
+      status: status >= 400 ? status : 500,
+      code: code || "soucannabis_error",
+      message: typeof body?.message === "string" && body.message.trim() ? body.message : "Erro ao comunicar com a API da Sou Cannabis.",
+      errors
+    };
+  };
+  const getSouCannabisAccessToken = async (forceRefresh = false) => {
+    const cfg = getSouCannabisConfig();
+    if (!cfg.configured) {
+      throw new Error("SOUCANNABIS_NOT_CONFIGURED");
+    }
+    if (!forceRefresh && souCannabisTokenCache && Date.now() < souCannabisTokenCache.expiresAt - 6e4) {
+      return souCannabisTokenCache.accessToken;
+    }
+    const tokenResp = await fetch(`${cfg.apiBase}/api/external/auth/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        grant_type: "client_credentials",
+        client_id: cfg.clientId,
+        client_secret: cfg.clientSecret
+      }),
+      signal: AbortSignal.timeout(2e4)
+    });
+    const tokenJson = await tokenResp.json().catch(() => ({}));
+    if (!tokenResp.ok || !tokenJson?.access_token) {
+      souCannabisTokenCache = null;
+      const err = new Error(tokenJson?.message || "Falha ao obter token OAuth2 da Sou Cannabis");
+      err.status = tokenResp.status || 401;
+      err.body = tokenJson;
+      throw err;
+    }
+    const expiresInSec = Number(tokenJson.expires_in) > 0 ? Number(tokenJson.expires_in) : 3600;
+    souCannabisTokenCache = {
+      accessToken: String(tokenJson.access_token),
+      expiresAt: Date.now() + expiresInSec * 1e3
+    };
+    return souCannabisTokenCache.accessToken;
+  };
+  const callSouCannabisUpstream = async (upstreamPath, buildInit, allowRetry = true) => {
+    const cfg = getSouCannabisConfig();
+    const token = await getSouCannabisAccessToken(false);
+    let resp = await fetch(`${cfg.apiBase}${upstreamPath}`, {
+      ...buildInit(token),
+      signal: AbortSignal.timeout(3e4)
+    });
+    if (resp.status === 401 && allowRetry) {
+      souCannabisTokenCache = null;
+      const refreshedToken = await getSouCannabisAccessToken(true);
+      resp = await fetch(`${cfg.apiBase}${upstreamPath}`, {
+        ...buildInit(refreshedToken),
+        signal: AbortSignal.timeout(3e4)
+      });
+    }
+    const data = await resp.json().catch(() => ({}));
+    return { status: resp.status, ok: resp.ok, data };
+  };
+  const validateAndNormalizeTextField = (field, rawValue) => {
+    const str = typeof rawValue === "string" || typeof rawValue === "number" ? String(rawValue).trim() : "";
+    if (!str) return { error: "obrigat\xF3rio" };
+    if (field === "cpf_associate") {
+      const digits = str.replace(/\D/g, "");
+      if (digits.length !== 11) return { error: "deve conter exatamente 11 d\xEDgitos" };
+      return { value: digits };
+    }
+    if (field === "cep") {
+      const digits = str.replace(/\D/g, "");
+      if (digits.length !== 8) return { error: "deve conter exatamente 8 d\xEDgitos" };
+      return { value: digits };
+    }
+    if (field === "state") {
+      const uf = str.toUpperCase();
+      if (!/^[A-Z]{2}$/.test(uf)) return { error: "informe a sigla do estado com 2 letras (ex: SP, GO)" };
+      return { value: uf };
+    }
+    if (field === "birthday_associate") {
+      const normalized = normalizeBirthdayForSouCannabis(str);
+      if (!normalized) return { error: "formato inv\xE1lido (use DD/MM/AAAA ou AAAA-MM-DD)" };
+      return { value: normalized };
+    }
+    if (field === "mobile_number") {
+      const digits = str.replace(/\D/g, "");
+      if (digits.length < 10 || digits.length > 15) return { error: "informe DDD + n\xFAmero v\xE1lido" };
+      return { value: digits };
+    }
+    if (field === "email_account") {
+      const lower = str.toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lower)) return { error: "e-mail inv\xE1lido" };
+      return { value: lower };
+    }
+    if (field === "responsable_type") {
+      if (!SOUCANNABIS_VALID_RESPONSABLE_TYPES.has(str)) {
+        return { error: "deve ser himself, another ou pet" };
+      }
+      return { value: str };
+    }
+    if (str.length > 200) {
+      return { error: "muito longo (m\xE1ximo 200 caracteres)" };
+    }
+    return { value: str };
+  };
+  app.get("/api/soucannabis/status", (_req, res) => {
+    const cfg = getSouCannabisConfig();
+    return res.json({
+      success: true,
+      configured: cfg.configured,
+      apiBase: cfg.apiBase
+    });
+  });
+  app.get("/api/soucannabis/associates", async (_req, res) => {
+    try {
+      const cfg = getSouCannabisConfig();
+      if (!cfg.configured) {
+        return res.status(503).json({
+          success: false,
+          code: "not_configured",
+          message: "Integra\xE7\xE3o Sou Cannabis aguardando configura\xE7\xE3o de SOUCANNABIS_CLIENT_ID e SOUCANNABIS_CLIENT_SECRET nas vari\xE1veis de ambiente."
+        });
+      }
+      const upstream = await callSouCannabisUpstream("/api/external/associates", (token) => ({
+        method: "GET",
+        headers: { Authorization: `Bearer ${token}` }
+      }));
+      if (!upstream.ok) {
+        const mapped = mapSouCannabisError(upstream.status, upstream.data);
+        return res.status(mapped.status).json({ success: false, ...mapped });
+      }
+      const associates = Array.isArray(upstream.data?.associates) ? upstream.data.associates.map((item) => ({
+        ...item,
+        contract: sanitizeHttpsUrl(item?.contract)
+      })) : [];
+      return res.json({ success: true, associates });
+    } catch (err) {
+      if (err?.message === "SOUCANNABIS_NOT_CONFIGURED") {
+        return res.status(503).json({ success: false, code: "not_configured", message: "Credenciais da Sou Cannabis n\xE3o configuradas no servidor." });
+      }
+      const mapped = mapSouCannabisError(err?.status || 502, err?.body);
+      return res.status(mapped.status).json({ success: false, ...mapped });
+    }
+  });
+  app.get("/api/soucannabis/associates/:id", async (req, res) => {
+    try {
+      const id = String(req.params.id || "").trim();
+      if (!/^\d+$/.test(id)) {
+        return res.status(400).json({ success: false, code: "validation_error", message: "ID do associado deve ser num\xE9rico." });
+      }
+      const cfg = getSouCannabisConfig();
+      if (!cfg.configured) {
+        return res.status(503).json({ success: false, code: "not_configured", message: "Credenciais da Sou Cannabis n\xE3o configuradas no servidor." });
+      }
+      const upstream = await callSouCannabisUpstream(`/api/external/associates/${id}`, (token) => ({
+        method: "GET",
+        headers: { Authorization: `Bearer ${token}` }
+      }));
+      if (!upstream.ok) {
+        const mapped = mapSouCannabisError(upstream.status, upstream.data);
+        return res.status(mapped.status).json({ success: false, ...mapped });
+      }
+      const associate = upstream.data?.associate ? {
+        ...upstream.data.associate,
+        contract: sanitizeHttpsUrl(upstream.data.associate.contract)
+      } : null;
+      return res.json({
+        success: true,
+        signed: Boolean(upstream.data?.signed),
+        associate,
+        patient: upstream.data?.patient ?? null,
+        documents: Array.isArray(upstream.data?.documents) ? upstream.data.documents : []
+      });
+    } catch (err) {
+      const mapped = mapSouCannabisError(err?.status || 502, err?.body);
+      return res.status(mapped.status).json({ success: false, ...mapped });
+    }
+  });
+  app.post("/api/soucannabis/associates", async (req, res) => {
+    try {
+      const cfg = getSouCannabisConfig();
+      if (!cfg.configured) {
+        return res.status(503).json({
+          success: false,
+          code: "not_configured",
+          message: "Integra\xE7\xE3o Sou Cannabis aguardando configura\xE7\xE3o de SOUCANNABIS_CLIENT_ID e SOUCANNABIS_CLIENT_SECRET nas vari\xE1veis de ambiente."
+        });
+      }
+      const body = req.body && typeof req.body === "object" ? req.body : {};
+      const fieldsInput = body.fields && typeof body.fields === "object" ? body.fields : body;
+      const filesInput = body.files && typeof body.files === "object" ? body.files : {};
+      const hasPatient = Boolean(body.hasPatient) || fieldsInput.responsable_type === "another" || fieldsInput.responsable_type === "pet";
+      const validationErrors = [];
+      const cleanFields = {};
+      for (const field of SOUCANNABIS_REQUIRED_FIELDS) {
+        const result = validateAndNormalizeTextField(field, fieldsInput[field]);
+        if (result.error || !result.value) {
+          validationErrors.push({ field, message: result.error || "obrigat\xF3rio" });
+        } else {
+          cleanFields[field] = result.value;
+        }
+      }
+      if (fieldsInput.responsable_type !== void 0 && fieldsInput.responsable_type !== "") {
+        const respCheck = validateAndNormalizeTextField("responsable_type", fieldsInput.responsable_type);
+        if (respCheck.error || !respCheck.value) {
+          validationErrors.push({ field: "responsable_type", message: respCheck.error || "inv\xE1lido" });
+        } else {
+          cleanFields.responsable_type = respCheck.value;
+        }
+      } else if (hasPatient) {
+        cleanFields.responsable_type = "another";
+      }
+      let cleanPatient = null;
+      if (hasPatient) {
+        const pInput = body.patient && typeof body.patient === "object" ? body.patient : null;
+        if (!pInput) {
+          validationErrors.push({ field: "patient", message: "dados do paciente s\xE3o obrigat\xF3rios" });
+        } else {
+          cleanPatient = {};
+          for (const pf of SOUCANNABIS_PATIENT_FIELDS) {
+            const pRes = validateAndNormalizeTextField(pf, pInput[pf]);
+            if (pRes.error || !pRes.value) {
+              validationErrors.push({ field: `patient.${pf}`, message: pRes.error || "obrigat\xF3rio" });
+            } else {
+              cleanPatient[pf] = pRes.value;
+            }
+          }
+        }
+      }
+      const requiredFileKeys = hasPatient ? ["identity", "proof_of_address", "patient_identity"] : ["identity", "proof_of_address"];
+      const preparedFiles = [];
+      for (const reqKey of requiredFileKeys) {
+        if (!filesInput[reqKey]?.dataBase64) {
+          validationErrors.push({ field: reqKey, message: "arquivo obrigat\xF3rio" });
+        }
+      }
+      if (validationErrors.length > 0) {
+        return res.status(400).json({
+          success: false,
+          code: "validation_error",
+          message: "Verifique os campos obrigat\xF3rios antes de enviar o cadastro.",
+          errors: validationErrors
+        });
+      }
+      for (const [key, rawFile] of Object.entries(filesInput)) {
+        if (!rawFile || !rawFile.dataBase64) continue;
+        if (!SOUCANNABIS_ALLOWED_FILE_KEYS.has(key)) {
+          return res.status(400).json({
+            success: false,
+            code: "unknown_field",
+            message: `Tipo de anexo n\xE3o permitido: ${key}`
+          });
+        }
+        if (key === "patient_identity" && !hasPatient) continue;
+        const base64Clean = String(rawFile.dataBase64).replace(/^data:[^;]+;base64,/, "").trim();
+        const buffer = Buffer.from(base64Clean, "base64");
+        if (buffer.byteLength === 0) {
+          return res.status(400).json({
+            success: false,
+            code: "validation_error",
+            message: `O arquivo "${key}" est\xE1 vazio.`
+          });
+        }
+        if (buffer.byteLength > SOUCANNABIS_MAX_FILE_BYTES) {
+          return res.status(413).json({
+            success: false,
+            code: "file_too_large",
+            message: `O arquivo "${key}" excede o limite de 10 MB.`
+          });
+        }
+        const detected = detectAllowedFileType(buffer);
+        if (!detected) {
+          return res.status(415).json({
+            success: false,
+            code: "unsupported_media_type",
+            message: `O arquivo "${key}" precisa ser um JPG, PNG, GIF ou PDF v\xE1lido.`
+          });
+        }
+        preparedFiles.push({
+          key,
+          buffer,
+          mime: detected.mime,
+          filename: sanitizeUploadFileName(rawFile.name, key, detected.ext)
+        });
+      }
+      const buildFormData = () => {
+        const fd = new FormData();
+        for (const [k, v] of Object.entries(cleanFields)) {
+          fd.append(k, v);
+        }
+        if (hasPatient && cleanPatient) {
+          fd.append("patient", JSON.stringify(cleanPatient));
+        }
+        for (const f of preparedFiles) {
+          const blob = new Blob([new Uint8Array(f.buffer)], { type: f.mime });
+          fd.append(f.key, blob, f.filename);
+        }
+        return fd;
+      };
+      const upstreamPath = hasPatient ? "/api/external/associates/patient" : "/api/external/associates";
+      const upstream = await callSouCannabisUpstream(upstreamPath, (token) => ({
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: buildFormData()
+      }));
+      if (!upstream.ok) {
+        const mapped = mapSouCannabisError(upstream.status, upstream.data);
+        return res.status(mapped.status).json({ success: false, ...mapped });
+      }
+      const safeSigningLink = sanitizeHttpsUrl(upstream.data?.term?.signing_link);
+      const safeContractLink = sanitizeHttpsUrl(upstream.data?.associate?.contract);
+      return res.status(201).json({
+        success: true,
+        associate: upstream.data?.associate ? { ...upstream.data.associate, contract: safeContractLink } : null,
+        patient: upstream.data?.patient ?? null,
+        documents: Array.isArray(upstream.data?.documents) ? upstream.data.documents : [],
+        term: {
+          signing_link: safeSigningLink,
+          submission_status: upstream.data?.term?.submission_status || "sent"
+        }
+      });
+    } catch (err) {
+      const mapped = mapSouCannabisError(err?.status || 502, err?.body);
+      return res.status(mapped.status).json({ success: false, ...mapped });
+    }
+  });
+  app.patch("/api/soucannabis/associates/:id", async (req, res) => {
+    try {
+      const id = String(req.params.id || "").trim();
+      if (!/^\d+$/.test(id)) {
+        return res.status(400).json({ success: false, code: "validation_error", message: "ID do associado deve ser num\xE9rico." });
+      }
+      const cfg = getSouCannabisConfig();
+      if (!cfg.configured) {
+        return res.status(503).json({ success: false, code: "not_configured", message: "Credenciais da Sou Cannabis n\xE3o configuradas no servidor." });
+      }
+      const rawPatch = req.body && typeof req.body === "object" ? req.body : {};
+      const patchPayload = {};
+      const validationErrors = [];
+      for (const [k, v] of Object.entries(rawPatch)) {
+        if (!SOUCANNABIS_EDITABLE_FIELDS.has(k)) continue;
+        if (v === void 0 || v === null || String(v).trim() === "") continue;
+        const checked = validateAndNormalizeTextField(k, v);
+        if (checked.error || !checked.value) {
+          validationErrors.push({ field: k, message: checked.error || "inv\xE1lido" });
+        } else {
+          patchPayload[k] = checked.value;
+        }
+      }
+      if (validationErrors.length > 0) {
+        return res.status(400).json({
+          success: false,
+          code: "validation_error",
+          message: "Alguns campos enviados para edi\xE7\xE3o s\xE3o inv\xE1lidos.",
+          errors: validationErrors
+        });
+      }
+      if (Object.keys(patchPayload).length === 0) {
+        return res.status(400).json({
+          success: false,
+          code: "validation_error",
+          message: "Informe ao menos um campo permitido para atualizar."
+        });
+      }
+      const upstream = await callSouCannabisUpstream(`/api/external/associates/${id}`, (token) => ({
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(patchPayload)
+      }));
+      if (!upstream.ok) {
+        const mapped = mapSouCannabisError(upstream.status, upstream.data);
+        return res.status(mapped.status).json({ success: false, ...mapped });
+      }
+      return res.json({
+        success: true,
+        associate: upstream.data?.associate ?? null
+      });
+    } catch (err) {
+      const mapped = mapSouCannabisError(err?.status || 502, err?.body);
+      return res.status(mapped.status).json({ success: false, ...mapped });
+    }
+  });
+  app.delete("/api/soucannabis/associates/:id", async (req, res) => {
+    try {
+      const id = String(req.params.id || "").trim();
+      if (!/^\d+$/.test(id)) {
+        return res.status(400).json({ success: false, code: "validation_error", message: "ID do associado deve ser num\xE9rico." });
+      }
+      const cfg = getSouCannabisConfig();
+      if (!cfg.configured) {
+        return res.status(503).json({ success: false, code: "not_configured", message: "Credenciais da Sou Cannabis n\xE3o configuradas no servidor." });
+      }
+      const upstream = await callSouCannabisUpstream(`/api/external/associates/${id}`, (token) => ({
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` }
+      }));
+      if (!upstream.ok) {
+        const mapped = mapSouCannabisError(upstream.status, upstream.data);
+        return res.status(mapped.status).json({ success: false, ...mapped });
+      }
+      return res.json({
+        success: true,
+        id: upstream.data?.id ?? Number(id),
+        patient_id: upstream.data?.patient_id ?? null,
+        term_removed: Boolean(upstream.data?.term_removed)
+      });
+    } catch (err) {
+      const mapped = mapSouCannabisError(err?.status || 502, err?.body);
+      return res.status(mapped.status).json({ success: false, ...mapped });
     }
   });
   const isDevTsx = process.env.NODE_ENV !== "production" && process.argv.some((arg) => arg.endsWith("server.ts"));

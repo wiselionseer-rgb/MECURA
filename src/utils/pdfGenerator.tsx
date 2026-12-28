@@ -1696,11 +1696,13 @@ export const generateMedicalReportPDF = async (userName: string, messages?: any,
 
   interface FlowBlock {
     id: string;
-    type: 'section-header' | 'subheader' | 'paragraph' | 'plan-item';
-    sectionKey: 'diag' | 'rat' | 'plan' | 'mon';
+    type: 'section-header' | 'subheader' | 'paragraph' | 'plan-item' | 'callout-box';
+    sectionKey: 'diag' | 'rat' | 'plan' | 'mon' | 'travel';
     text?: string;
     planTitle?: string;
     planDetails?: string[];
+    calloutTitle?: string;
+    calloutVariant?: 'green' | 'amber' | 'blue';
     keepWithNext?: boolean;
   }
 
@@ -1846,6 +1848,35 @@ export const generateMedicalReportPDF = async (userName: string, messages?: any,
     pushTextParagraphBlocks(flowBlocks, mon, 'mon', 'mon');
   }
 
+  // 5. Porte, Deslocamento e Viagem (Laudo Inicial)
+  if (!isEvolutivo) {
+    flowBlocks.push({
+      id: 'sec-travel',
+      type: 'section-header',
+      sectionKey: 'travel',
+      text: 'Porte, Deslocamento e Viagem',
+      keepWithNext: true
+    });
+    flowBlocks.push({
+      id: 'travel-imported',
+      type: 'callout-box',
+      sectionKey: 'travel',
+      calloutVariant: 'green',
+      calloutTitle: 'PORTE E VIAGEM COM PRODUTO IMPORTADO',
+      text: 'O paciente poderá transportar os produtos prescritos para uso pessoal durante o tratamento, mantendo-os nas embalagens originais, devidamente identificadas e em quantidade compatível com a prescrição médica. Recomenda-se portar documento de identificação, receita médica, este laudo, o cadastro ou a autorização emitida pela Anvisa e, quando disponível, nota fiscal, fatura ou comprovante da importação. Na entrada no Brasil por bagagem acompanhada, o viajante deverá portar cópia da autorização da Anvisa, conforme os arts. 10, 12 e 13 da RDC Anvisa nº 660/2022. O produto é pessoal e intransferível, sendo vedadas entrega a terceiros, doação, venda ou utilização diversa da prescrita.',
+      keepWithNext: false
+    });
+    flowBlocks.push({
+      id: 'travel-international',
+      type: 'callout-box',
+      sectionKey: 'travel',
+      calloutVariant: 'amber',
+      calloutTitle: 'VIAGEM INTERNACIONAL',
+      text: 'Este laudo, a prescrição médica e a autorização da Anvisa documentam o tratamento e a entrada do produto no Brasil. A entrada, a permanência e o trânsito em outro país dependem da legislação do destino e das regras da companhia transportadora. O paciente deverá consultar previamente as autoridades competentes do país de destino e de eventual conexão.',
+      keepWithNext: false
+    });
+  }
+
   const isCompactMode = totalLength > 2600 || planItems.length >= 4;
 
   const renderBlockElement = (block: FlowBlock, key: string | number, dataIdx?: number) => {
@@ -1880,6 +1911,55 @@ export const generateMedicalReportPDF = async (userName: string, messages?: any,
               </p>
             ))}
           </div>
+        </div>
+      );
+    }
+
+    if (block.type === 'callout-box') {
+      const palette =
+        block.calloutVariant === 'amber'
+          ? { bg: '#FFFBEB', border: '#D97706', title: '#92400E', text: '#78350F' }
+          : block.calloutVariant === 'blue'
+            ? { bg: '#EFF6FF', border: '#2563EB', title: '#1E40AF', text: '#1E3A8A' }
+            : { bg: '#F0FDF4', border: '#16A34A', title: '#166534', text: '#14532D' };
+
+      return (
+        <div
+          key={key}
+          {...commonProps}
+          style={{
+            backgroundColor: palette.bg,
+            border: `1px solid ${palette.border}`,
+            borderRadius: '6px',
+            padding: isCompactMode ? '7px 10px' : '8px 11px',
+            marginTop: '2px'
+          }}
+        >
+          {block.calloutTitle && (
+            <p
+              style={{
+                margin: '0 0 3px 0',
+                fontSize: isCompactMode ? '8.5px' : '9px',
+                fontWeight: 800,
+                color: palette.title,
+                textTransform: 'uppercase',
+                letterSpacing: '0.3px'
+              }}
+            >
+              {block.calloutTitle}
+            </p>
+          )}
+          <p
+            style={{
+              margin: 0,
+              fontSize: isCompactMode ? '8.5px' : '9px',
+              lineHeight: '1.45',
+              color: palette.text,
+              textAlign: 'justify'
+            }}
+          >
+            {block.text}
+          </p>
         </div>
       );
     }
@@ -2340,7 +2420,7 @@ export const generatePsychomotorReportPDF = async (userName: string, patientData
 
   interface PsychomotorBlock {
     id: string;
-    kind: 'intro-card' | 'paragraph' | 'eval-table' | 'legal-box' | 'conclusion-card';
+    kind: 'intro-card' | 'paragraph' | 'eval-table' | 'legal-box' | 'traffic-safety-box' | 'conclusion-card';
     html?: string;
   }
 
@@ -2353,6 +2433,7 @@ export const generatePsychomotorReportPDF = async (userName: string, patientData
     })),
     { id: 'eval-table', kind: 'eval-table' },
     { id: 'legal-box', kind: 'legal-box' },
+    { id: 'traffic-safety-box', kind: 'traffic-safety-box' },
     { id: 'conclusion-card', kind: 'conclusion-card' }
   ];
 
@@ -2458,6 +2539,36 @@ export const generatePsychomotorReportPDF = async (userName: string, patientData
             <p style={{ margin: 0, textAlign: 'justify' }}>
               • <strong>Código de Trânsito Brasileiro (Art. 165 e Art. 277) & Res. CONTRAN nº 432/2013:</strong> A caracterização de infração ou impedimento à condução veicular exige comprovação clínica de <em>alteração da capacidade psicomotora</em>. O uso terapêutico estabilizado sob prescrição médica, na ausência de sinais clínicos de comprometimento psicomotor, preserva integralmente a aptidão legal do condutor e trabalhador.
             </p>
+          </div>
+        );
+
+      case 'traffic-safety-box':
+        return (
+          <div style={{ marginTop: '2px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
+              <span style={{ width: '3px', height: '13px', backgroundColor: '#166534', borderRadius: '2px' }}></span>
+              <h3 style={{ margin: 0, fontSize: '10.5px', fontWeight: 800, color: '#166534', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                Orientação sobre Segurança no Trânsito
+              </h3>
+            </div>
+            <div
+              style={{
+                backgroundColor: '#EFF6FF',
+                border: '1px solid #3B82F6',
+                borderRadius: '6px',
+                padding: '9px 12px',
+                fontSize: '9.6px',
+                lineHeight: '1.48',
+                color: '#1E3A8A'
+              }}
+            >
+              <p style={{ margin: '0 0 3px 0', fontWeight: 800, color: '#1E40AF', textTransform: 'uppercase', fontSize: '9.5px' }}>
+                TRATAMENTO MEDICINAL, THC E SEGURANÇA NO TRÂNSITO
+              </p>
+              <p style={{ margin: 0, textAlign: 'justify' }}>
+                Este paciente realiza tratamento de saúde lícito, individualizado, prescrito e acompanhado por médico, no exercício do direito fundamental à saúde, conforme os arts. 6º e 196 da Constituição Federal. A receita e o laudo médico devem permanecer vigentes e compatíveis com o período de tratamento indicado. O acompanhamento inclui reavaliação clínica em períodos de até 3 meses, sem prejuízo do prazo próprio de validade da receita. A presença ou a concentração de THC em amostra biológica pode decorrer do uso terapêutico e, isoladamente, não permite concluir que o paciente esteja sonolento, intoxicado ou com a capacidade psicomotora alterada no momento da condução. A avaliação deverá considerar o estado clínico, sinais objetivos, circunstâncias observadas e os meios de prova admitidos. O paciente não deverá dirigir se apresentar sonolência, alteração da atenção, do julgamento, da coordenação ou redução dos reflexos, e não deverá associar o produto a álcool ou substâncias sedativas antes de conduzir. Em eventual abordagem, deverá informar o tratamento e apresentar documento pessoal, receita, laudo e documentos de origem ou autorização do produto. Referências: arts. 165, 277 e 306 da Lei nº 9.503/1997, Código de Trânsito Brasileiro.
+              </p>
+            </div>
           </div>
         );
 
