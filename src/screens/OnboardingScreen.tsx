@@ -750,6 +750,9 @@ const STEPS = [
                 email: data.email || trimmedEmail,
                 lastUpdated: new Date().toISOString()
               };
+              if (!data.createdAt) {
+                syncPayload.createdAt = data.lastTriageAt || data.lastUpdated || new Date().toISOString();
+              }
               if (resolvedName && resolvedName.toLowerCase() !== 'paciente') syncPayload.name = resolvedName.trim();
               if (data.phone || queueData?.phone) syncPayload.phone = data.phone || queueData?.phone;
               if (data.cpf || queueData?.cpf) syncPayload.cpf = data.cpf || queueData?.cpf;
@@ -1132,6 +1135,11 @@ const STEPS = [
             if (userPhone && userPhone.trim()) updatePayload.phone = userPhone.trim();
             if (userCpf && userCpf.trim()) updatePayload.cpf = userCpf.trim();
             if (userBirthDate && userBirthDate.trim()) updatePayload.birthDate = userBirthDate.trim();
+
+            const existingUserDoc = await getDoc(doc(db, 'users', targetUid)).catch(() => null);
+            if (!existingUserDoc?.exists() || !existingUserDoc.data()?.createdAt) {
+              updatePayload.createdAt = nowIso;
+            }
 
             await setDoc(doc(db, 'users', targetUid), updatePayload, { merge: true });
           }

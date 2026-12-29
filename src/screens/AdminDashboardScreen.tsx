@@ -855,16 +855,18 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
   };
 
   useEffect(() => {
-    // Fetch users (patients) — bounded to prevent unbounded collection egress
-    const qUsers = query(collection(db, 'users'), limit(250));
+    // Fetch newest users (patients) first — ordered by createdAt desc so recent signups are never cut off by alphabetical UID limits
+    const qUsers = query(collection(db, 'users'), orderBy('createdAt', 'desc'), limit(400));
     const unsubscribeUsers = onSnapshot(qUsers, (snapshot) => {
       const usersData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
       usersData.sort((a: any, b: any) => {
-        const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-        const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        const dateA = new Date(a.createdAt || a.lastTriageAt || a.lastUpdated || 0).getTime();
+        const dateB = new Date(b.createdAt || b.lastTriageAt || b.lastUpdated || 0).getTime();
         return dateB - dateA;
       });
       setPatients(usersData);
+    }, (err) => {
+      console.error('[ADMIN] Erro ao escutar pacientes:', err);
     });
 
     // Subscribe to global queue store (singleton bounded listener), appointments and exchange rate
@@ -872,9 +874,11 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
     const unsubscribeAppointmentsStore = subscribeToAppointments();
     const unsubscribeExchangeRateStore = subscribeToExchangeRate();
 
-    const qPayments = query(collection(db, 'payments'), limit(250));
+    const qPayments = query(collection(db, 'payments'), orderBy('date', 'desc'), limit(300));
     const unsubscribePayments = onSnapshot(qPayments, (snapshot) => {
       setPayments(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+    }, (err) => {
+      console.error('[ADMIN] Erro ao escutar pagamentos:', err);
     });
 
     return () => {
@@ -2423,9 +2427,10 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
 
                   // Resolvendo Data e Hora formatadas
                   let formattedDate = 'N/A';
-                  if (p.createdAt) {
+                  const rawRegistrationDate = p.createdAt || p.lastTriageAt || p.lastUpdated;
+                  if (rawRegistrationDate) {
                     try {
-                      const d = new Date(p.createdAt);
+                      const d = new Date(rawRegistrationDate);
                       if (!isNaN(d.getTime())) {
                         formattedDate = `${d.toLocaleDateString('pt-BR')} às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
                       }
