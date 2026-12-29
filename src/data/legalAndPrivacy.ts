@@ -29,7 +29,7 @@ export const INSTITUTIONAL_INFO: InstitutionalData = {
   cnpj: '69.202.927/0001-19',
   lawyerName: 'Dr. Max Warner Santos Souza',
   lawyerOab: 'OAB/MG 154.052',
-  lawyerRole: 'Consultor Jurídico em Direito à Saúde & Conformidade Regulatória',
+  lawyerRole: 'Advogado Jurídico • Parecerista de Compliance & Conformidade Regulatória',
   dpoName: 'Comitê de Privacidade & Proteção de Dados (DPO)',
   dpoEmail: 'privacidade@institutomecura.com',
   supportPhone: '+55 (66) 99628-0883',
@@ -100,11 +100,11 @@ export const CLINICAL_TEAM_CREDENTIALS: ProfessionalCredential[] = [
   {
     id: 'oab-max',
     name: 'Dr. Max Warner Santos Souza',
-    role: 'Advogado e Consultor Jurídico',
+    role: 'Advogado Jurídico — Parecerista de Compliance',
     council: 'Ordem dos Advogados do Brasil (OAB/MG)',
     registration: 'OAB/MG 154.052',
-    scope: 'Consultoria jurídica institucional de conformidade regulatória e orientação informativa sobre direitos do paciente.',
-    complianceNote: 'Atuação em conformidade com o Estatuto da Advocacia (Lei nº 8.906/1994) e o Provimento OAB nº 205/2021. Eventual representação judicial depende de contratação advocatícia autônoma, sem promessa de resultado ou prazo judicial.',
+    scope: 'Parecerista jurídico institucional responsável pelo parecer de conformidade regulatória (compliance) e revisão de governança documental da plataforma.',
+    complianceNote: 'Atuação estritamente parecerista e consultiva de compliance, em observância ao Estatuto da Advocacia (Lei nº 8.906/1994) e ao Provimento OAB nº 205/2021. Eventual representação judicial depende de contratação advocatícia autônoma, sem promessa de resultado ou prazo judicial.',
     verificationUrl: 'https://cna.oab.org.br/',
     verificationLabel: 'Consultar inscrição no CNA / OAB'
   }
@@ -114,7 +114,7 @@ export const TCLE_DATA = {
   version: 'v2026.2',
   updatedAt: 'Dezembro de 2026',
   title: 'Termo de Consentimento Livre e Esclarecido (TCLE)',
-  subtitle: 'Telemedicina (CFM 2.314/2022), Telepsicologia (CFP 09/2024), Serviços Técnicos (CREA) e LGPD',
+  subtitle: 'Telemedicina (CFM 2.314/2022), Telepsicologia (CFP 09/2024), Serviços Técnicos (CREA / CFF) e LGPD',
   summary:
     'Antes de confirmar qualquer agendamento ou atendimento mediado por tecnologia na plataforma Instituto Mecura, o paciente declara ciência expressa das condições técnicas, éticas, regulatórias e limites abaixo descritos.',
   clauses: [
@@ -167,10 +167,10 @@ export interface LegalSection {
 }
 
 export const LEGAL_OPINION_DATA = {
-  title: 'Parecer Jurídico de Resguardo & Conformidade Regulatória',
-  author: 'Dr. Max Warner Santos Souza — OAB/MG 154.052',
+  title: 'Parecer Jurídico de Conformidade Regulatória & Compliance',
+  author: 'Dr. Max Warner Santos Souza — Advogado Jurídico (OAB/MG 154.052)',
   target: 'Instituto Mecura Ltda, Profissionais Habilitados e Pacientes',
-  summary: `O presente parecer técnico-jurídico estabelece as diretrizes de legalidade, governança profissional, segurança jurídica e resguardo institucional para a atuação do Instituto Mecura Ltda em conformidade com a ANVISA, o CFM, o CFP, o CONFEA/CREA, a OAB e a LGPD.`,
+  summary: `O presente parecer técnico-jurídico de compliance, elaborado por Advogado habilitado (OAB/MG 154.052), estabelece as diretrizes de legalidade, governança profissional, ética em publicidade e conformidade regulatória para a atuação do Instituto Mecura Ltda junto à ANVISA, ao CFM, ao CFP, ao CONFEA/CREA, ao CFF/CRF, à OAB e à LGPD.`,
   pillars: [
     {
       id: 'direito-saude',
@@ -202,7 +202,7 @@ export const LEGAL_OPINION_DATA = {
       details: [
         'O Superior Tribunal de Justiça (STJ), em decisões como o REsp nº 1.972.092/SP e o RHC nº 147.119/SP, analisou a atipicidade penal em hipóteses estritas de uso exclusivamente medicinal comprovado judicialmente em cada caso concreto.',
         'A concessão de eventual medida judicial (como Habeas Corpus preventivo) depende exclusivamente da avaliação soberana do Poder Judiciário, mediante advogado regularmente constituído, não havendo garantia prévia de deferimento nem prazo determinado.',
-        'Os profissionais habilitados que atendem via plataforma (médico, psicólogo e engenheiro agrônomo) atuam de forma independente e somente emitem relatórios, receitas ou laudos quando houver estrita fundamentação técnica e clínica no caso individual.'
+        'Os profissionais habilitados que atendem via plataforma (médico, psicólogo, engenheiro agrônomo e farmacêutico clínico) atuam de forma independente e somente emitem relatórios, receitas ou laudos quando houver estrita fundamentação técnica e clínica no caso individual.'
       ]
     },
     {
@@ -258,6 +258,17 @@ export const LEGAL_OPINION_DATA = {
         'O acompanhamento farmacoterapêutico exclusivo e a elaboração de laudos técnicos quantitativos ou complementares observam a Lei Federal nº 13.021/2014 e a Resolução CFF nº 585/2013.',
         'A atuação farmacêutica tem caráter clínico-técnico voltado à segurança do paciente, cálculo de equivalência farmacotécnica, monitoramento de interações e seguimento terapêutico, sem substituir o ato médico (Lei nº 12.842/2013).'
       ]
+    },
+    {
+      id: 'compliance-publicidade-autonomia',
+      title: '9. Compliance Institucional, Publicidade Ética e Autonomia do Atendimento',
+      badge: 'CFM 2.336/2023 · OAB 205/2021 · CDC',
+      summary: 'A plataforma adota comunicação informativa e transparente, sem fixação comercial de tempo de consulta, cronômetros de urgência ou promessa de resultado.',
+      details: [
+        'Em respeito ao Código de Ética Médica e à Resolução CFM nº 2.314/2022, a condução e o tempo dedicado a cada avaliação clínica decorrem exclusivamente da necessidade assistencial de cada paciente, vedada a fixação comercial de duração mínima/máxima ou promessas artificiais de espera.',
+        'Em conformidade com a Resolução CFM nº 2.336/2023, o Código de Ética do Psicólogo (CFP nº 010/2005), o Provimento OAB nº 205/2021 e o Código de Defesa do Consumidor (Lei nº 8.078/1990), não são utilizados apelos sensacionalistas, pacotes compulsórios ou garantias prévias de prescrição, laudo ou decisão judicial.',
+        'O parecerista jurídico atua exclusivamente na governança de compliance institucional, preservando a total independência técnica dos profissionais de saúde e a liberdade de escolha do paciente.'
+      ]
     }
   ]
 };
@@ -296,7 +307,7 @@ export const PRIVACY_POLICY_LGPD_DATA = {
         'Adotamos medidas técnicas, administrativas e organizacionais rigorosas para proteger suas informações contra acessos não autorizados, perda ou alteração:',
         '• Criptografia em trânsito (protocolos TLS/HTTPS modernos) e em repouso em infraestrutura certificada (ISO 27001 / SOC 2);',
         '• Controle de acesso baseado em funções (RBAC): somente o paciente e os profissionais de saúde responsáveis têm acesso ao prontuário;',
-        '• Sigilo Profissional: todos os profissionais habilitados (CRM, CRP, CREA e OAB) vinculam-se aos respectivos deveres de sigilo de seus Conselhos de Classe.'
+        '• Sigilo Profissional: todos os profissionais habilitados (CRM, CRP, CREA, CRF e OAB) vinculam-se aos respectivos deveres de sigilo de seus Conselhos de Classe.'
       ]
     },
     {

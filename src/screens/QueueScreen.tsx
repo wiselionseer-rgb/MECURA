@@ -2,10 +2,8 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useStore } from '../store/useStore';
-import { Button } from '../components/ui/Button';
-import { Hexagon, Bell, Clock, CheckCircle2, Phone, Edit2, ShieldCheck, Sparkles, AlertTriangle, RefreshCw, Zap, LayoutDashboard, ChevronLeft, ChevronRight, User, FileText, MessageSquare } from 'lucide-react';
-import { requestNotificationPermission, showNativeNotification } from '../utils/notifications';
-import { playNotificationSound } from '../utils/sound';
+import { Hexagon, Bell, CheckCircle2, Phone, Edit2, Sparkles, Zap, LayoutDashboard, ChevronLeft, ChevronRight, FileText, MessageSquare } from 'lucide-react';
+import { requestNotificationPermission } from '../utils/notifications';
 import { auth, db } from '../firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
 
@@ -18,10 +16,6 @@ const WhatsAppIcon = ({ className = "w-5 h-5" }: { className?: string }) => (
 export function QueueScreen() {
   const navigate = useNavigate();
   const { 
-    queuePosition, 
-    estimatedWaitTime, 
-    updateQueue, 
-    startConsultation, 
     pagamento_consulta, 
     consultationActive, 
     isConsultationFinished,
@@ -76,128 +70,33 @@ export function QueueScreen() {
     (typeof window !== 'undefined' && (localStorage.getItem('mecura_premium') === 'true' || localStorage.getItem('last_offer') === 'premium' || localStorage.getItem('last_offer') === 'complete'))
   );
 
-  // Dynamic realistic queue position initialization
-  const [displayPosition, setDisplayPosition] = useState<number>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('mecura_queue_display_pos');
-      if (saved) {
-        const val = parseInt(saved, 10);
-        // Valid if within realistic range (1 to 15), if stuck at 49 or invalid, regenerate
-        if (!isNaN(val) && val >= 1 && val <= 15) return val;
-      }
-    }
-    // Generate organic random initial position
-    const initialPos = isVip
-      ? Math.floor(Math.random() * 3) + 2  // VIP: 2, 3, 4
-      : Math.floor(Math.random() * 5) + 5; // Standard: 5, 6, 7, 8, 9
-      
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('mecura_queue_display_pos', initialPos.toString());
-    }
-    return initialPos;
-  });
+  const isPsicoQueue = !!(
+    myQueueEntry?.queueType === 'psychologist' ||
+    myQueueEntry?.plan === 'psychologist' ||
+    selectedOffer === 'psychologist' ||
+    (typeof window !== 'undefined' && localStorage.getItem('last_offer') === 'psychologist')
+  );
 
-  // Real entrance timestamp with stale detection (resets if older than 2 hours)
-  const [queueEnteredAt, setQueueEnteredAt] = useState<number>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('mecura_queue_entered_at');
-      if (saved) {
-        const parsed = parseInt(saved, 10);
-        const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
-        if (!isNaN(parsed) && parsed > 0 && (Date.now() - parsed) < TWO_HOURS_MS && parsed <= Date.now()) {
-          return parsed;
-        }
-      }
-      const now = Date.now();
-      localStorage.setItem('mecura_queue_entered_at', now.toString());
-      return now;
-    }
-    return Date.now();
-  });
-  
-  const getSanitizedBaseTime = () => {
-    const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
-    if (myQueueEntry?.joinedAt) {
-      const parsedJoined = new Date(myQueueEntry.joinedAt).getTime();
-      if (!isNaN(parsedJoined) && parsedJoined > 0 && (Date.now() - parsedJoined) < TWO_HOURS_MS && parsedJoined <= Date.now()) {
-        return parsedJoined;
-      }
-    }
-    return queueEnteredAt;
-  };
+  // Real queue position computed strictly from active waiting entries in Firestore
+  const sameQueueWaiting = queue
+    .filter((p) => {
+      if (p.status !== 'waiting') return false;
+      const pIsPsico = p.queueType === 'psychologist' || p.plan === 'psychologist';
+      return isPsicoQueue ? pIsPsico : !pIsPsico;
+    })
+    .sort((a, b) => {
+      const ta = a.joinedAt ? new Date(a.joinedAt).getTime() : 0;
+      const tb = b.joinedAt ? new Date(b.joinedAt).getTime() : 0;
+      return ta - tb;
+    });
 
-  const [elapsedSeconds, setElapsedSeconds] = useState<number>(() => {
-    const base = getSanitizedBaseTime();
-    const diff = Math.floor((Date.now() - base) / 1000);
-    return Math.max(0, Math.min(7200, isNaN(diff) ? 0 : diff));
-  });
-  
-  const [hasNotifiedExceeded, setHasNotifiedExceeded] = useState<boolean>(() => {
-    return typeof window !== 'undefined' && localStorage.getItem('mecura_queue_notified_10m') === 'true';
-  });
+  const realPositionIndex = myQueueEntry
+    ? sameQueueWaiting.findIndex((p) => p.id === myQueueEntry.id)
+    : -1;
+  const realPosition = realPositionIndex >= 0 ? realPositionIndex + 1 : null;
 
-  const [simulated10Min, setSimulated10Min] = useState<boolean>(false);
   const [isEditingPhone, setIsEditingPhone] = useState<boolean>(false);
   const [phoneInput, setPhoneInput] = useState<string>(userPhone || '');
-
-  // Live timer interval: checks elapsed time every second safely
-  useEffect(() => {
-    const updateTimer = () => {
-      const base = getSanitizedBaseTime();
-      const diff = Math.floor((Date.now() - base) / 1000);
-      const secs = Math.max(0, Math.min(7200, isNaN(diff) ? 0 : diff));
-      setElapsedSeconds(secs);
-    };
-
-    updateTimer();
-    const interval = setInterval(updateTimer, 1000);
-    return () => clearInterval(interval);
-  }, [myQueueEntry?.joinedAt, queueEnteredAt]);
-
-  const effectiveSeconds = simulated10Min ? Math.max(620, elapsedSeconds) : elapsedSeconds;
-  const isExceeded = effectiveSeconds >= 600;
-
-  // Trigger notification when 10 minutes (600s) are reached
-  useEffect(() => {
-    if (isExceeded && !hasNotifiedExceeded) {
-      setHasNotifiedExceeded(true);
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('mecura_queue_notified_10m', 'true');
-      }
-      showNativeNotification(
-        'Fique tranquilo! 💬',
-        'Você está há mais de 10 minutos na fila. O médico entrará em contato pelo WhatsApp assim que for a sua vez!',
-        '/queue'
-      );
-    }
-  }, [isExceeded, hasNotifiedExceeded]);
-
-  // Dynamic Queue Progression: steadily decreases down to 1 over time
-  useEffect(() => {
-    if (displayPosition <= 1) return;
-
-    // Organic random interval between decreases:
-    // VIP: 8 to 14 seconds
-    // Standard: 12 to 20 seconds
-    const intervalMs = isVip
-      ? Math.floor(Math.random() * 6000) + 8000
-      : Math.floor(Math.random() * 8000) + 12000;
-
-    const timer = setTimeout(() => {
-      setDisplayPosition((prev) => {
-        const next = Math.max(1, prev - 1);
-        if (typeof window !== 'undefined') {
-          localStorage.setItem('mecura_queue_display_pos', next.toString());
-        }
-        if (next === 1) {
-          playNotificationSound();
-        }
-        return next;
-      });
-    }, intervalMs);
-
-    return () => clearTimeout(timer);
-  }, [displayPosition, isVip]);
 
   useEffect(() => {
     const unsubscribe = subscribeToQueue();
@@ -490,7 +389,6 @@ export function QueueScreen() {
 
     // Only transition to chat if the doctor actually called or started consultation
     if (myQueueEntry?.status === 'in-consultation') {
-      setDisplayPosition(1);
       useStore.setState({
         consultationActive: true,
         inQueue: false,
@@ -507,39 +405,12 @@ export function QueueScreen() {
     }
   }, [myQueueEntry?.status, myQueueEntry?.id, currentUserId, consultationActive, isConsultationFinished, inQueue, pagamento_consulta, navigate]);
 
-  const formatTime = (totalSecs: number) => {
-    const safeSecs = Math.max(0, isNaN(totalSecs) ? 0 : totalSecs);
-    if (safeSecs >= 3600) {
-      const hours = Math.floor(safeSecs / 3600);
-      const mins = Math.floor((safeSecs % 3600) / 60);
-      const secs = safeSecs % 60;
-      return `${hours}h ${mins}m ${secs.toString().padStart(2, '0')}s`;
-    }
-    const mins = Math.floor(safeSecs / 60);
-    const secs = safeSecs % 60;
-    return `${mins}m ${secs.toString().padStart(2, '0')}s`;
-  };
-
   const handleSavePhone = () => {
     if (phoneInput.trim()) {
       setUserPhone(phoneInput.trim());
     }
     setIsEditingPhone(false);
   };
-
-  const handleResetQueueRandom = () => {
-    const newRandom = isVip
-      ? Math.floor(Math.random() * 3) + 2
-      : Math.floor(Math.random() * 5) + 5;
-    setDisplayPosition(newRandom);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('mecura_queue_display_pos', newRandom.toString());
-    }
-  };
-
-  // 10 minute progress percentage (0 - 100%)
-  const progressPercent = Math.min(100, Math.round((effectiveSeconds / 600) * 100));
-  const estimatedMins = Math.max(1, displayPosition * 2);
 
   // A consultation is ONLY finished if the patient has NO active payment and the doctor explicitly concluded it
   const hasActivePayment = pagamento_consulta || (typeof window !== 'undefined' && (
@@ -705,144 +576,21 @@ export function QueueScreen() {
           );
         })()}
 
-        {/* Header & Live Queue Timer */}
+        {/* Header da Fila de Atendimento (sem cronômetro ou fixação comercial de tempo) */}
         <div className="text-center mt-2 mb-4 w-full">
-          {/* Live Timer Pill & Estimated Wait */}
-          <div className="flex items-center justify-center gap-2 flex-wrap mb-3">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-mecura-surface border border-mecura-elevated text-xs font-semibold text-mecura-silver shadow-md">
-              <span className="w-2 h-2 rounded-full bg-mecura-neon animate-ping" />
-              <Clock className="w-3.5 h-3.5 text-mecura-neon" />
-              <span>Tempo na fila: <strong className="text-white font-mono text-sm tracking-wide">{formatTime(effectiveSeconds)}</strong></span>
-            </div>
-            
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-mecura-surface/90 border border-mecura-elevated text-xs font-semibold text-mecura-silver shadow-md">
-              <Sparkles className="w-3.5 h-3.5 text-mecura-neon" />
-              <span>Previsão: <strong className="text-mecura-neon font-mono text-xs">{displayPosition === 1 ? 'Você é o próximo!' : `~${estimatedMins} min`}</strong></span>
-            </div>
-          </div>
-
-          {(() => {
-            const isPsicoQueue = myQueueEntry?.queueType === 'psychologist' || myQueueEntry?.plan === 'psychologist' || selectedOffer === 'psychologist' || (typeof window !== 'undefined' && localStorage.getItem('last_offer') === 'psychologist');
-            return (
-              <>
-                <h1 className="text-2xl sm:text-3xl font-serif font-bold text-white mb-1.5">
-                  {isPsicoQueue ? 'Fila do Psicólogo' : 'Fila de Atendimento'}
-                </h1>
-                <p className="text-mecura-silver text-xs sm:text-sm max-w-sm mx-auto">
-                  {isExceeded 
-                    ? (isPsicoQueue ? 'Fique tranquilo! O psicólogo entrará em contato pelo seu WhatsApp quando for sua vez.' : 'Fique tranquilo! O médico entrará em contato pelo seu WhatsApp quando for sua vez.') 
-                    : displayPosition === 1 
-                      ? (isPsicoQueue ? 'Prepare-se! O Psicólogo Marco Antônio está finalizando o atendimento anterior.' : 'Prepare-se! O Dr. Guilherme está finalizando o atendimento anterior para iniciar a sua consulta.')
-                      : (isPsicoQueue ? 'Aguarde um momento, o psicólogo Marco Antônio já vai te chamar no chat.' : 'Aguarde um momento, o médico já vai te chamar na sala de consulta.')}
-                </p>
-              </>
-            );
-          })()}
-
-          {/* 10-Minute Progress Bar Indicator */}
-          <div className="mt-3.5 bg-black/40 border border-mecura-elevated rounded-xl p-2.5 max-w-sm mx-auto">
-            <div className="flex justify-between items-center text-[10px] text-mecura-silver mb-1.5 font-medium">
-              <span>{isExceeded ? '✅ Meta de 10 min atingida' : 'Tempo de espera monitorado'}</span>
-              <span className={isExceeded ? 'text-[#25D366] font-bold' : 'text-mecura-neon font-bold'}>
-                {isExceeded ? 'WhatsApp Ativo' : `${progressPercent}% (10 min)`}
-              </span>
-            </div>
-            <div className="w-full h-2 bg-mecura-surface rounded-full overflow-hidden">
-              <div 
-                className={`h-full transition-all duration-500 rounded-full ${
-                  isExceeded 
-                    ? 'bg-gradient-to-r from-[#25D366] to-emerald-400 shadow-[0_0_10px_rgba(37,211,102,0.6)]' 
-                    : 'bg-gradient-to-r from-mecura-neon/60 to-mecura-neon'
-                }`}
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
-          </div>
+          <h1 className="text-2xl sm:text-3xl font-serif font-bold text-white mb-1.5">
+            {isPsicoQueue ? 'Fila do Psicólogo' : 'Fila de Atendimento'}
+          </h1>
+          <p className="text-mecura-silver text-xs sm:text-sm max-w-sm mx-auto leading-relaxed">
+            {realPosition === 1
+              ? (isPsicoQueue
+                ? 'Você é o próximo! O Psicólogo Marco Antônio avisará pelo aplicativo e WhatsApp assim que iniciar sua sessão.'
+                : 'Você é o próximo! O Dr. Guilherme avisará pelo aplicativo e WhatsApp assim que iniciar sua consulta.')
+              : (isPsicoQueue
+                ? 'Seu atendimento está confirmado. Cada sessão respeita o cuidado clínico necessário, e você será chamado pelo aplicativo e WhatsApp na sua vez.'
+                : 'Seu atendimento está confirmado. Cada consulta respeita a dedicação clínica necessária, e o médico avisará pelo aplicativo e WhatsApp na sua vez.')}
+          </p>
         </div>
-
-        {/* NOTIFICAÇÃO DE > 10 MINUTOS (WhatsApp Reassurance Banner) */}
-        {isExceeded && (
-          <div className="w-full mb-5 bg-gradient-to-br from-[#122317] to-[#0A150D] border-2 border-[#25D366]/60 rounded-2xl p-4 sm:p-5 shadow-[0_0_35px_rgba(37,211,102,0.25)] animate-fade-in relative overflow-hidden">
-            {/* Ambient WhatsApp Glow */}
-            <div className="absolute -right-8 -top-8 w-32 h-32 bg-[#25D366]/20 rounded-full blur-2xl pointer-events-none" />
-            
-            <div className="flex items-start gap-3.5 relative z-10">
-              <div className="w-12 h-12 rounded-2xl bg-[#25D366] text-white flex items-center justify-center flex-shrink-0 shadow-[0_0_18px_rgba(37,211,102,0.5)] animate-bounce-subtle mt-0.5">
-                <WhatsAppIcon className="w-7 h-7 fill-current" />
-              </div>
-
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-[#25D366]/20 text-[#25D366] border border-[#25D366]/40">
-                    Aviso aos 10 Minutos
-                  </span>
-                  <span className="text-[11px] text-[#A0D2A6] font-semibold flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#25D366]" /> Atendimento Garantido
-                  </span>
-                </div>
-
-                <h3 className="text-white font-bold text-base leading-snug mb-1.5">
-                  Fique tranquilo! Vamos te chamar pelo WhatsApp
-                </h3>
-
-                <p className="text-[#D0E7D4] text-xs sm:text-[13px] leading-relaxed mb-3">
-                  Você está aguardando há mais de 10 minutos. Nossa equipe médica está concluindo atendimentos anteriores e <strong>vai entrar em contato diretamente com você pelo WhatsApp assim que chegar a sua vez!</strong>
-                </p>
-
-                {/* WhatsApp Confirmation / Edit box */}
-                <div className="bg-[#050B07] border border-[#25D366]/40 rounded-xl p-3 flex flex-col gap-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-mecura-silver flex items-center gap-1.5">
-                      <Phone className="w-3.5 h-3.5 text-[#25D366]" /> Seu WhatsApp cadastrado para contato:
-                    </span>
-                    {!isEditingPhone && (
-                      <button 
-                        onClick={() => {
-                          setPhoneInput(userPhone || '');
-                          setIsEditingPhone(true);
-                        }}
-                        className="text-[11px] text-[#25D366] hover:underline flex items-center gap-1 font-semibold"
-                      >
-                        <Edit2 className="w-3 h-3" /> Alterar
-                      </button>
-                    )}
-                  </div>
-
-                  {isEditingPhone ? (
-                    <div className="flex items-center gap-2">
-                      <input 
-                        type="text"
-                        value={phoneInput}
-                        onChange={(e) => setPhoneInput(e.target.value)}
-                        placeholder="(DDD) 99999-9999"
-                        className="flex-1 bg-black/60 border border-[#25D366]/50 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#25D366]"
-                      />
-                      <button 
-                        onClick={handleSavePhone}
-                        className="bg-[#25D366] hover:bg-[#20ba59] text-white px-3 py-1.5 rounded-lg text-xs font-bold transition-colors shadow-sm"
-                      >
-                        Salvar
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-bold text-white tracking-wide font-mono">
-                        {userPhone ? userPhone : '(Número não informado)'}
-                      </span>
-                      <span className="text-[10px] text-[#25D366] bg-[#25D366]/15 px-2.5 py-1 rounded-full border border-[#25D366]/30 font-semibold">
-                        Pronto para contato
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                <p className="text-[11px] text-mecura-silver mt-2 italic leading-relaxed">
-                  💡 Você pode deixar o app em segundo plano ou navegar com tranquilidade. Avisaremos você pelo WhatsApp assim que o médico estiver pronto!
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* Futuristic Scanner Graphic */}
         <div className="relative w-52 h-52 sm:w-60 sm:h-60 flex items-center justify-center my-3 flex-shrink-0">
@@ -856,34 +604,34 @@ export function QueueScreen() {
 
           {/* Pulsing Inner Circle */}
           <div className={`absolute inset-12 rounded-full border backdrop-blur-sm transition-all duration-700 ${
-            displayPosition === 1
+            realPosition === 1
               ? 'bg-gradient-to-tr from-emerald-500/20 to-mecura-neon/30 border-mecura-neon shadow-[0_0_30px_rgba(166,255,0,0.4)] animate-pulse'
               : 'bg-gradient-to-tr from-mecura-green/10 to-mecura-neon/10 border-mecura-neon/30 animate-pulse'
           }`} />
 
-          {/* Center Content (Queue Position) */}
+          {/* Center Content (Real Queue Position) */}
           <div className="relative z-20 flex flex-col items-center justify-center">
             <div className="flex flex-col items-center">
               <AnimatePresence mode="wait">
                 <motion.span 
-                  key={displayPosition}
+                  key={realPosition ?? 'confirmed'}
                   initial={{ scale: 0.6, opacity: 0, y: -12 }}
                   animate={{ scale: 1, opacity: 1, y: 0 }}
                   exit={{ scale: 1.25, opacity: 0, y: 12 }}
                   transition={{ type: "spring", stiffness: 350, damping: 22 }}
                   className={`text-5xl sm:text-6xl font-black tracking-tighter drop-shadow-[0_0_20px_rgba(166,255,0,0.9)] ${
-                    displayPosition === 1 ? 'text-[#b5ff33] scale-110' : 'text-mecura-neon'
+                    realPosition === 1 ? 'text-[#b5ff33] scale-110' : 'text-mecura-neon'
                   }`}
                 >
-                  {displayPosition}
+                  {realPosition !== null ? realPosition : '✓'}
                 </motion.span>
               </AnimatePresence>
 
               <span className="text-[11px] font-bold text-mecura-pearl uppercase tracking-widest mt-1 text-center">
-                {displayPosition === 1 ? 'Você é o próximo!' : 'Sua Posição na Fila'}
+                {realPosition === 1 ? 'Você é o próximo!' : realPosition !== null ? 'Sua Posição na Fila' : 'Na Fila de Espera'}
               </span>
 
-              {displayPosition === 1 ? (
+              {realPosition === 1 ? (
                 <motion.span 
                   initial={{ opacity: 0, scale: 0.85 }}
                   animate={{ opacity: 1, scale: 1 }}
@@ -893,19 +641,19 @@ export function QueueScreen() {
                 </motion.span>
               ) : (myQueueEntry?.plan === 'complete' || selectedOffer === 'complete' || (typeof window !== 'undefined' && localStorage.getItem('last_offer') === 'complete')) ? (
                 <span className="mt-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-mecura-neon/20 text-mecura-neon border border-mecura-neon/50 shadow-[0_0_12px_rgba(166,255,0,0.3)] tracking-wider flex items-center gap-1">
-                  👑 PLANO COMPLETO 360° VIP
+                  ATENDIMENTO INTEGRADO
                 </span>
-              ) : (myQueueEntry?.queueType === 'psychologist' || myQueueEntry?.plan === 'psychologist' || selectedOffer === 'psychologist' || (typeof window !== 'undefined' && localStorage.getItem('last_offer') === 'psychologist')) ? (
+              ) : isPsicoQueue ? (
                 <span className="mt-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-500/20 text-purple-300 border border-purple-400/50 shadow-[0_0_12px_rgba(168,85,247,0.3)] tracking-wider flex items-center gap-1">
-                  🧠 ATENDIMENTO PSICOLÓGICO
+                  ATENDIMENTO PSICOLÓGICO
                 </span>
               ) : isVip ? (
-                <span className="mt-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-gradient-to-r from-amber-500/25 to-yellow-500/20 text-amber-300 border border-amber-400/50 shadow-[0_0_10px_rgba(245,158,11,0.25)] tracking-wider flex items-center gap-1">
-                  ⭐ PACIENTE VIP (PRIORITÁRIO)
+                <span className="mt-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-mecura-neon/15 text-mecura-neon border border-mecura-neon/40 tracking-wider flex items-center gap-1">
+                  ACOMPANHAMENTO CLÍNICO
                 </span>
               ) : (
                 <span className="mt-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#142A1D] text-[#A6FF00] border border-[#A6FF00]/40 tracking-wider">
-                  🌱 PLANO ESSENCIAL
+                  TELECONSULTA MÉDICA
                 </span>
               )}
             </div>
@@ -915,14 +663,69 @@ export function QueueScreen() {
           <div className="absolute top-0 left-0 right-0 h-0.5 bg-mecura-neon/80 shadow-[0_0_15px_rgba(166,255,0,1)] z-30 animate-scan" />
         </div>
 
-        {/* Action Area / Instructions & Controls */}
+        {/* Action Area / Instructions & WhatsApp Contact */}
         <div className="w-full max-w-sm mt-3 space-y-3">
+          {/* Confirmação de contato via WhatsApp */}
+          <div className="bg-[#0D1A12] border border-[#25D366]/35 rounded-2xl p-4 space-y-2.5 shadow-md">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-white">
+                <span className="w-7 h-7 rounded-lg bg-[#25D366]/20 border border-[#25D366]/40 text-[#25D366] flex items-center justify-center shrink-0">
+                  <WhatsAppIcon className="w-4 h-4 fill-current" />
+                </span>
+                <span>Aviso pelo App e WhatsApp</span>
+              </div>
+              {!isEditingPhone && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPhoneInput(userPhone || '');
+                    setIsEditingPhone(true);
+                  }}
+                  className="text-[11px] text-[#25D366] hover:underline flex items-center gap-1 font-semibold cursor-pointer"
+                >
+                  <Edit2 className="w-3 h-3" /> Alterar
+                </button>
+              )}
+            </div>
+
+            {isEditingPhone ? (
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={phoneInput}
+                  onChange={(e) => setPhoneInput(e.target.value)}
+                  placeholder="(DDD) 99999-9999"
+                  className="flex-1 bg-black/60 border border-[#25D366]/50 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-[#25D366]"
+                />
+                <button
+                  type="button"
+                  onClick={handleSavePhone}
+                  className="bg-[#25D366] hover:bg-[#20ba59] text-white px-3 py-1.5 rounded-lg text-xs font-bold transition-colors shadow-sm cursor-pointer"
+                >
+                  Salvar
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between bg-black/40 border border-white/10 rounded-xl px-3 py-2">
+                <span className="text-xs text-mecura-silver flex items-center gap-1.5">
+                  <Phone className="w-3.5 h-3.5 text-[#25D366]" />
+                  <strong className="text-white font-mono">{userPhone ? userPhone : '(Número não informado)'}</strong>
+                </span>
+                <span className="text-[10px] text-[#25D366] font-semibold">Ativo</span>
+              </div>
+            )}
+
+            <p className="text-[11px] text-[#C4D8C7] leading-relaxed">
+              Você pode navegar livremente pelo aplicativo. Avisaremos no app e no seu WhatsApp cadastrado assim que o profissional chamar para a consulta.
+            </p>
+          </div>
+
           <div className="bg-mecura-surface/50 border border-mecura-elevated rounded-2xl p-4 flex items-start gap-3 shadow-md">
             <div className="w-8 h-8 rounded-full bg-mecura-neon/10 flex items-center justify-center flex-shrink-0 mt-0.5">
               <Bell className="w-4 h-4 text-mecura-neon" />
             </div>
             <p className="text-mecura-silver text-xs sm:text-sm leading-relaxed">
-              Você receberá uma <strong className="text-mecura-pearl">notificação no app e no WhatsApp</strong> quando for a sua vez. Fique tranquilo, sua consulta está confirmada.
+              Atendimento realizado por ordem de fila, respeitando o tempo clínico individual necessário para cada paciente.
             </p>
           </div>
 
@@ -943,34 +746,6 @@ export function QueueScreen() {
             <div className="flex items-center gap-1 text-mecura-silver group-hover:text-mecura-neon font-semibold text-xs transition-colors">
               <ChevronRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
             </div>
-          </div>
-
-          {/* Fast Validation / Test Toggle */}
-          <div className="pt-2 flex flex-col items-center gap-2">
-            <div className="flex items-center gap-2 flex-wrap justify-center">
-              <button
-                onClick={handleResetQueueRandom}
-                title="Gera uma nova posição aleatória e inicia a contagem regressiva"
-                className="px-3.5 py-2 rounded-xl bg-mecura-surface border border-mecura-elevated hover:border-mecura-neon text-white text-xs font-semibold transition-all flex items-center gap-1.5 shadow-sm active:scale-95"
-              >
-                <RefreshCw className="w-3.5 h-3.5 text-mecura-neon" />
-                <span>Simular Nova Entrada</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  setSimulated10Min(prev => !prev);
-                }}
-                className="px-3.5 py-2 rounded-xl bg-mecura-surface border border-mecura-neon/40 hover:border-mecura-neon text-mecura-neon text-xs font-bold transition-all shadow-[0_0_12px_rgba(166,255,0,0.15)] flex items-center gap-1.5 active:scale-95"
-              >
-                <Clock className="w-3.5 h-3.5" />
-                <span>{isExceeded ? '🔄 Tempo Real' : '⚡ Testar >10 Min'}</span>
-              </button>
-            </div>
-
-            <span className="text-[10px] text-mecura-silver/60 text-center">
-              A posição diminui automaticamente a cada ~12-18 segundos até chamar a consulta.
-            </span>
           </div>
         </div>
         </>

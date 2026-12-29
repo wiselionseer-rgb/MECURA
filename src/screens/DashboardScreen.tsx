@@ -573,8 +573,6 @@ export function DashboardScreen() {
   }, [pagamento_consulta, setPagamentoConsulta, setPagamentoPremium, setSelectedOffer, joinQueue, navigate, userName]);
 
   const [showPremiumDetails, setShowPremiumDetails] = useState(false);
-  const [activeSchedulers, setActiveSchedulers] = useState(Math.floor(Math.random() * (22 - 8 + 1)) + 8);
-  const [timeLeft, setTimeLeft] = useState(900); // 15 minutes in seconds
   const [showReferralModal, setShowReferralModal] = useState(false);
   const [promoModal, setPromoModal] = useState<'hc' | 'consultoria' | null>(null);
   const [showAllHighlightsModal, setShowAllHighlightsModal] = useState(false);
@@ -617,31 +615,6 @@ export function DashboardScreen() {
       setOpenedFromHighlights(false);
       setShowAllHighlightsModal(true);
     }
-  };
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setTimeLeft(prev => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    
-    const countInterval = setInterval(() => {
-      setActiveSchedulers(prev => {
-        const change = Math.random() > 0.5 ? 1 : -1;
-        const newValue = prev + change;
-        return newValue >= 6 && newValue <= 28 ? newValue : prev;
-      });
-    }, 5000);
-    
-    return () => {
-      clearInterval(timer);
-      clearInterval(countInterval);
-    };
-  }, []);
-
-  const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
   return (
@@ -785,8 +758,8 @@ export function DashboardScreen() {
                 </h2>
                 <p className="text-[13px] text-white/80 mb-8 leading-relaxed max-w-[220px]">
                   {isPsicoQueue
-                    ? 'O Psicólogo Marco Antônio te chamará em instantes para iniciar seu atendimento.'
-                    : 'O Dr. Guilherme te chamará em instantes para iniciar a consulta.'}
+                    ? 'O Psicólogo Marco Antônio avisará pelo aplicativo e WhatsApp assim que chegar a sua vez.'
+                    : 'O Dr. Guilherme avisará pelo aplicativo e WhatsApp assim que chegar a sua vez na fila.'}
                 </p>
                 
                 <button className="flex items-center justify-center gap-2 text-[#0A0A0F] bg-mecura-neon px-6 py-3.5 rounded-full font-extrabold text-[13px] shadow-[0_0_20px_rgba(166,255,0,0.3)] hover:brightness-110 transition-all">
@@ -1184,7 +1157,7 @@ export function DashboardScreen() {
             <ChevronRight className="w-5 h-5 text-[#8A8A9E]" />
           </motion.div>
           
-          {/* HIGH IMPACT PREMIUM BANNER */}
+          {/* BANNER DE SERVIÇOS INDIVIDUAIS E ACOMPANHAMENTO CLÍNICO */}
           {!pagamento_premium && (
             <motion.div
               variants={itemVariants}
@@ -1206,26 +1179,26 @@ export function DashboardScreen() {
                    <div className="flex items-center justify-between mb-1.5">
                      <div className="flex items-center gap-1.5 bg-[#A6FF00]/10 px-2 py-0.5 rounded-full border border-[#A6FF00]/30 shadow-[0_0_10px_rgba(166,255,0,0.1)]">
                        <div className="w-1.5 h-1.5 rounded-full bg-[#A6FF00] animate-pulse" />
-                       <span className="text-[9px] font-bold text-[#A6FF00] uppercase tracking-wider">Acesso VIP</span>
+                       <span className="text-[9px] font-bold text-[#A6FF00] uppercase tracking-wider">Atendimento Individual</span>
                      </div>
                    </div>
-                   <h4 className="text-[16px] font-bold text-white mb-2 tracking-tight">Mecura Premium VIP</h4>
+                   <h4 className="text-[16px] font-bold text-white mb-2 tracking-tight">Consultas & Avaliações Clínicas</h4>
                    <p className="text-[12px] text-white/80 leading-relaxed font-medium">
-                     Consulta em <strong className="text-[#A6FF00]">vídeo chamada</strong>, acompanhamento de <strong className="text-white">90 dias com retorno</strong>, laudo <strong className="text-white">inicial</strong>, <strong className="text-white">evolutivo</strong> e <strong className="text-white">psicomotor</strong> para HC.
+                     Contrate individualmente <strong className="text-[#A6FF00]">teleconsultas médicas</strong>, acompanhamento clínico com retorno, avaliação psicológica ou laudos técnicos mediante indicação profissional.
                    </p>
                 </div>
               </div>
             </motion.div>
           )}
 
-          {/* Cultivo de Cannabis (3 Cards) */}
+          {/* Orientação & Conformidade (3 Cards) */}
           <div className="mt-6">
             <div className="flex items-center justify-between mb-4 px-1">
-              <h3 className="text-[18px] font-serif font-bold text-white tracking-tight">Jornada de Cultivo</h3>
+              <h3 className="text-[18px] font-serif font-bold text-white tracking-tight">Orientação & Conformidade</h3>
             </div>
             
             <div className="flex gap-4 overflow-x-auto pb-4 px-1 -mx-1 snap-x snap-mandatory hide-scrollbar">
-              {/* Card 1: HC */}
+              {/* Card 1: Orientação Documental */}
               <motion.div
                 variants={itemVariants}
                 whileHover={{ y: -6, scale: 1.02 }}
@@ -1248,13 +1221,13 @@ export function DashboardScreen() {
                   <ArrowUpRight className="w-4 h-4 text-[#A6FF00] opacity-0 group-hover:opacity-100 transition-all -translate-x-1 group-hover:translate-x-0" />
                 </div>
                 
-                <h4 className="text-[15px] font-bold text-white mb-2 tracking-tight group-hover:text-[#A6FF00] transition-colors">Habeas Corpus</h4>
+                <h4 className="text-[15px] font-bold text-white mb-2 tracking-tight group-hover:text-[#A6FF00] transition-colors">Orientação Documental</h4>
                 <p className="text-[12px] text-[#8A8A9E] leading-relaxed">
-                  Obtenha seu HC para cultivo legal de forma 100% segura e orientada.
+                  Informações sobre organização documental junto a profissionais habilitados, sem promessa de resultado.
                 </p>
               </motion.div>
 
-              {/* Card 2: Consultoria */}
+              {/* Card 2: Acompanhamento Educativo */}
               <motion.div
                 variants={itemVariants}
                 whileHover={{ y: -6, scale: 1.02 }}
@@ -1277,9 +1250,9 @@ export function DashboardScreen() {
                   <ArrowUpRight className="w-4 h-4 text-[#A6FF00] opacity-0 group-hover:opacity-100 transition-all -translate-x-1 group-hover:translate-x-0" />
                 </div>
 
-                <h4 className="text-[15px] font-bold text-white mb-2 tracking-tight group-hover:text-[#A6FF00] transition-colors">Consultoria</h4>
+                <h4 className="text-[15px] font-bold text-white mb-2 tracking-tight group-hover:text-[#A6FF00] transition-colors">Acompanhamento Educativo</h4>
                 <p className="text-[12px] text-[#8A8A9E] leading-relaxed">
-                  Acompanhamento especializado do cultivador iniciante ao avançado.
+                  Suporte informativo sobre prontuário, acompanhamento clínico e normas sanitárias vigentes.
                 </p>
               </motion.div>
 
@@ -1357,7 +1330,7 @@ export function DashboardScreen() {
               </p>
             </motion.button>
 
-            {/* Card 2: Mecura Premium VIP / Agendamento */}
+            {/* Card 2: Serviços Individuais / Agendamento */}
             {!pagamento_premium ? (
               <motion.button
                 type="button"
@@ -1373,15 +1346,15 @@ export function DashboardScreen() {
                 </div>
 
                 <div className="flex items-center justify-between gap-1 mb-1">
-                  <span className="text-[11px] font-semibold text-mecura-neon truncate">Acesso VIP</span>
+                  <span className="text-[11px] font-semibold text-mecura-neon truncate">Serviços Individuais</span>
                   <ArrowUpRight className="w-3.5 h-3.5 text-mecura-neon/80 group-hover:text-mecura-neon transition-colors shrink-0" />
                 </div>
 
                 <h4 className="text-[14px] font-bold text-white mb-1 tracking-tight group-hover:text-mecura-neon transition-colors leading-snug">
-                  Mecura Premium VIP
+                  Consultas & Laudos
                 </h4>
                 <p className="text-[11px] text-[#8E8EA4] leading-relaxed">
-                  Vídeo, 90d e laudos HC, Psicomotor e Agronômico.
+                  Atendimentos clínicos e avaliações técnicas individuais.
                 </p>
               </motion.button>
             ) : scheduledConsultation ? (
@@ -1389,7 +1362,7 @@ export function DashboardScreen() {
                 variants={itemVariants}
                 className="flex flex-col bg-[#12121A] border border-mecura-neon/30 rounded-[24px] p-4 text-left relative overflow-hidden h-full"
               >
-                <span className="text-[11px] font-semibold text-mecura-neon mb-1">Acesso VIP</span>
+                <span className="text-[11px] font-semibold text-mecura-neon mb-1">Acompanhamento</span>
                 <h4 className="text-[14px] font-bold text-white mb-3 tracking-tight">Consulta Agendada</h4>
 
                 <div className="space-y-2 mt-auto">
@@ -1422,7 +1395,7 @@ export function DashboardScreen() {
                 </div>
 
                 <div className="flex items-center justify-between gap-1 mb-1">
-                  <span className="text-[11px] font-semibold text-mecura-neon truncate">Acesso VIP</span>
+                  <span className="text-[11px] font-semibold text-mecura-neon truncate">Acompanhamento</span>
                   <ArrowUpRight className="w-3.5 h-3.5 text-mecura-neon/80 group-hover:text-mecura-neon transition-colors shrink-0" />
                 </div>
 
@@ -1561,7 +1534,7 @@ export function DashboardScreen() {
             </div>
 
             <p className="text-[12px] text-[#9A9AB0] leading-relaxed">
-              Amparo técnico-jurídico sob o <strong className="text-white/90 font-semibold">Parecer do Dr. Max Warner Santos Souza (OAB/MG 154.052)</strong>, jurisprudência do STJ e conformidade com a LGPD.
+              Conformidade regulatória e compliance sob o <strong className="text-white/90 font-semibold">Parecer Jurídico do Dr. Max Warner Santos Souza — Advogado Jurídico (OAB/MG 154.052)</strong>, Conselhos Profissionais e LGPD.
             </p>
 
             <div className="grid grid-cols-3 gap-2 pt-3 border-t border-white/[0.06]">
@@ -1792,7 +1765,7 @@ export function DashboardScreen() {
                 </a>
               </div>
 
-              {/* Item 2: Mecura Premium VIP */}
+              {/* Item 2: Serviços Individuais & Avaliações */}
               <div 
                 onClick={() => openHighlightRoute('/premium-checkout')}
                 className="p-3.5 rounded-[18px] bg-[#161622] hover:bg-[#1A1A28] border border-[#A6FF00]/25 hover:border-[#A6FF00]/60 transition-all cursor-pointer group flex items-start gap-3 shadow-sm hover:shadow-[0_0_20px_rgba(166,255,0,0.18)]"
@@ -1803,18 +1776,18 @@ export function DashboardScreen() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between mb-0.5">
                     <span className="text-[9px] font-bold uppercase tracking-wider text-[#A6FF00] bg-[#A6FF00]/10 px-2 py-0.5 rounded-full border border-[#A6FF00]/30">
-                      Acesso VIP • 90 Dias
+                      Serviços Individuais
                     </span>
                     <ArrowUpRight className="w-3.5 h-3.5 text-[#A6FF00] group-hover:translate-x-0.5 transition-all" />
                   </div>
-                  <h4 className="text-[13px] font-bold text-white group-hover:text-[#A6FF00] transition-colors truncate">Mecura Premium VIP</h4>
+                  <h4 className="text-[13px] font-bold text-white group-hover:text-[#A6FF00] transition-colors truncate">Consultas & Avaliações</h4>
                   <p className="text-[11px] text-[#8A8A9E] mt-0.5 leading-snug line-clamp-2">
-                    Consulta individual por vídeo chamada, retorno em 90 dias e laudos para Habeas Corpus.
+                    Contrate individualmente consultas médicas, acompanhamento clínico e laudos técnicos mediante avaliação.
                   </p>
                 </div>
               </div>
 
-              {/* Item 3: Habeas Corpus */}
+              {/* Item 3: Orientação Documental */}
               <div 
                 onClick={() => openPromoFromHighlights('hc')}
                 className="p-3.5 rounded-[18px] bg-[#161622] hover:bg-[#1A1A28] border border-white/5 hover:border-[#A6FF00]/40 transition-all cursor-pointer group flex items-start gap-3 shadow-sm"
@@ -1825,18 +1798,18 @@ export function DashboardScreen() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between mb-0.5">
                     <span className="text-[9px] font-bold uppercase tracking-wider text-[#8A8A9E] bg-white/5 px-2 py-0.5 rounded-full border border-white/10">
-                      Segurança Jurídica
+                      Informação & Compliance
                     </span>
                     <ArrowUpRight className="w-3.5 h-3.5 text-[#8A8A9E] group-hover:text-[#A6FF00] group-hover:translate-x-0.5 transition-all" />
                   </div>
-                  <h4 className="text-[13px] font-bold text-white group-hover:text-[#A6FF00] transition-colors truncate">Habeas Corpus para Cultivo</h4>
+                  <h4 className="text-[13px] font-bold text-white group-hover:text-[#A6FF00] transition-colors truncate">Orientação Documental</h4>
                   <p className="text-[11px] text-[#8A8A9E] mt-0.5 leading-snug line-clamp-2">
-                    Orientação e estruturação com laudos periciais para obtenção de salvo-conduto legal.
+                    Esclarecimentos sobre documentação técnica e limites éticos, sem promessa ou garantia de resultado.
                   </p>
                 </div>
               </div>
 
-              {/* Item 4: Consultoria */}
+              {/* Item 4: Acompanhamento Educativo */}
               <div 
                 onClick={() => openPromoFromHighlights('consultoria')}
                 className="p-3.5 rounded-[18px] bg-[#161622] hover:bg-[#1A1A28] border border-white/5 hover:border-[#A6FF00]/40 transition-all cursor-pointer group flex items-start gap-3 shadow-sm"
@@ -1847,13 +1820,13 @@ export function DashboardScreen() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between mb-0.5">
                     <span className="text-[9px] font-bold uppercase tracking-wider text-[#8A8A9E] bg-white/5 px-2 py-0.5 rounded-full border border-white/10">
-                      Mentoria Individual
+                      Suporte Informativo
                     </span>
                     <ArrowUpRight className="w-3.5 h-3.5 text-[#8A8A9E] group-hover:text-[#A6FF00] group-hover:translate-x-0.5 transition-all" />
                   </div>
-                  <h4 className="text-[13px] font-bold text-white group-hover:text-[#A6FF00] transition-colors truncate">Consultoria de Cultivo</h4>
+                  <h4 className="text-[13px] font-bold text-white group-hover:text-[#A6FF00] transition-colors truncate">Acompanhamento Educativo</h4>
                   <p className="text-[11px] text-[#8A8A9E] mt-0.5 leading-snug line-clamp-2">
-                    Aprenda a cultivar do zero com acompanhamento prático e individualizado.
+                    Orientação administrativa sobre prontuário, acompanhamento clínico e normas sanitárias da ANVISA.
                   </p>
                 </div>
               </div>
@@ -1952,9 +1925,9 @@ export function DashboardScreen() {
                     </span>
                     <ArrowUpRight className="w-3.5 h-3.5 text-[#8A8A9E] group-hover:text-mecura-neon group-hover:translate-x-0.5 transition-all" />
                   </div>
-                  <h4 className="text-[13px] font-bold text-white group-hover:text-mecura-neon transition-colors truncate">Resguardo Jurídico & Privacidade</h4>
+                  <h4 className="text-[13px] font-bold text-white group-hover:text-mecura-neon transition-colors truncate">Parecer Jurídico & Compliance</h4>
                   <p className="text-[11px] text-[#8A8A9E] mt-0.5 leading-snug line-clamp-2">
-                    Parecer Dr. Max Warner (OAB/MG 154.052), CNPJ {INSTITUTIONAL_INFO.cnpj} e LGPD.
+                    Dr. Max Warner Santos Souza — Advogado Jurídico (OAB/MG 154.052), CNPJ {INSTITUTIONAL_INFO.cnpj} e LGPD.
                   </p>
                 </div>
               </div>

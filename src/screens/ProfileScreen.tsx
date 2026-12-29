@@ -297,10 +297,10 @@ export function ProfileScreen() {
                   </div>
                   <div>
                     <h5 className="text-[13px] font-bold text-white group-hover:text-mecura-neon transition-colors">
-                      Parecer Jurídico de Resguardo
+                      Parecer Jurídico & Compliance
                     </h5>
                     <p className="text-[11px] text-[#8A8A9E]">
-                      Dr. Max Warner Santos Souza (OAB/MG 154.052)
+                      Dr. Max Warner Santos Souza — Advogado Jurídico (OAB/MG 154.052)
                     </p>
                   </div>
                 </div>

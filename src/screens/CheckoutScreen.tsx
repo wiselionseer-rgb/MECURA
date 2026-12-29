@@ -1004,7 +1004,7 @@ export function CheckoutScreen() {
 
               <h2 className="text-2xl font-bold text-center text-white mb-2 tracking-tight">Escaneie o QR Code</h2>
               <p className="text-[#8A8A9E] text-center text-sm mb-2 max-w-[300px]">
-                Pague via Pix agora para liberar seu atendimento imediatamente dentro do app.
+                Pague via Pix para confirmar seu atendimento e ingressar na fila de avaliação dentro do app.
               </p>
               <p className="text-mecura-neon font-black text-lg mb-6">{formatBRL(finalPrice)}</p>
 
@@ -1589,10 +1589,10 @@ export function CheckoutScreen() {
                       <div className="flex items-center gap-2">
                         <p className="font-bold text-base text-white">Pix</p>
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-mecura-neon/10 text-mecura-neon border border-mecura-neon/25">
-                          Instantâneo
+                          Compensação rápida
                         </span>
                       </div>
-                      <p className="text-xs text-[#9A9AB5]">Aprovação imediata e liberação na hora</p>
+                      <p className="text-xs text-[#9A9AB5]">Confirmação automática do pagamento no aplicativo</p>
                     </div>
                   </div>
                   <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${paymentMethod === 'pix' ? 'border-mecura-neon bg-mecura-neon/10' : 'border-white/25'}`}>

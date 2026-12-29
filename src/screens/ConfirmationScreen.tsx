@@ -18,7 +18,7 @@ export function ConfirmationScreen() {
         </h2>
 
         <p className="text-mecura-silver mb-8 leading-relaxed">
-          Obrigado por dar esse passo importante. Você está a um passo de iniciar um acompanhamento premium, totalmente focado no seu caso.
+          Obrigado por dar esse passo importante. Seu agendamento está registrado para um acompanhamento clínico individualizado, focado nas suas necessidades.
         </p>
 
         <div className="bg-[#0A0A0F] rounded-2xl p-6 border border-[#2A2A3A] mb-8 text-sm text-mecura-silver text-left">

@@ -3053,10 +3053,10 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
               <div>
                 <h2 className="text-2xl font-bold text-white flex items-center gap-3">
                   <Scale className="w-7 h-7 text-mecura-neon" />
-                  <span>Jurídico, LGPD & Resguardo Institucional</span>
+                  <span>Jurídico, LGPD & Compliance Institucional</span>
                 </h2>
                 <p className="text-sm text-[#8A8A9E] mt-1">
-                  Diretrizes regulatórias, parecer técnico do Dr. Max Warner e conformidade com a LGPD.
+                  Diretrizes regulatórias, parecer jurídico de compliance do Dr. Max Warner Santos Souza (Advogado Jurídico) e conformidade com a LGPD.
                 </p>
               </div>
 
@@ -3115,7 +3115,7 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
 
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs relative z-10">
                 <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/5">
-                  <span className="text-[#8A8A9E] block text-[10px] uppercase font-bold">Consultor Jurídico</span>
+                  <span className="text-[#8A8A9E] block text-[10px] uppercase font-bold">Advogado Parecerista (Compliance)</span>
                   <strong className="text-white text-sm block mt-0.5">{INSTITUTIONAL_INFO.lawyerName}</strong>
                   <span className="text-mecura-neon font-semibold">{INSTITUTIONAL_INFO.lawyerOab}</span>
                 </div>

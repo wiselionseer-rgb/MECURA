@@ -255,7 +255,7 @@ export const LegalScreen: React.FC = () => {
               <div className="flex items-center gap-2">
                 <BadgeCheck className="w-4 h-4 text-mecura-neon" />
                 <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-                  Profissionais Habilitados & Registros Oficiais (CFM · CFP · CREA · OAB)
+                  Profissionais Habilitados & Registros Oficiais (CFM · CFP · CREA · CRF · OAB)
                 </h3>
               </div>
 
@@ -504,7 +504,7 @@ export const LegalScreen: React.FC = () => {
                   <strong className="text-white font-mono text-sm">{INSTITUTIONAL_INFO.cnpj}</strong>
                 </div>
                 <div className="p-3 rounded-xl bg-white/[0.03] border border-white/5">
-                  <span className="text-[#8A8A9E] block text-[10px]">Consultor Jurídico</span>
+                  <span className="text-[#8A8A9E] block text-[10px]">Advogado Parecerista (Compliance)</span>
                   <strong className="text-white text-xs">{INSTITUTIONAL_INFO.lawyerName}</strong>
                   <span className="text-mecura-neon block text-[11px] font-semibold">{INSTITUTIONAL_INFO.lawyerOab}</span>
                 </div>
@@ -563,7 +563,7 @@ export const LegalScreen: React.FC = () => {
                 </div>
                 <div className="flex items-start gap-2.5">
                   <CheckCircle2 className="w-4 h-4 text-mecura-neon shrink-0 mt-0.5" />
-                  <span><strong>STJ (REsp 1.972.092/SP):</strong> Dimensionamento técnico-agronômico fundamentado para salvo-conduto de cultivo medicinal.</span>
+                  <span><strong>Compliance Regulatório (ANVISA · CREA · CRF · OAB):</strong> Documentação técnica emitida apenas mediante avaliação independente, sem comercialização de produtos nem garantia de decisão judicial.</span>
                 </div>
               </div>
             </div>

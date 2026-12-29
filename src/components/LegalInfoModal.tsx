@@ -347,7 +347,7 @@ export const LegalInfoModal: React.FC<LegalInfoModalProps> = ({
                     {INSTITUTIONAL_INFO.lawyerRole}
                   </p>
                   <p className="text-[10px] text-[#8A8A9E] mt-1 leading-relaxed">
-                    Parecer Jurídico de Resguardo elaborado para amparo das operações, telemedicina e autocultivo medicinal de pacientes associados.
+                    Parecer Jurídico de Compliance elaborado por Advogado habilitado para orientar a conformidade regulatória da plataforma junto aos Conselhos Profissionais (CFM, CFP, CREA, CFF/CRF), ANVISA e LGPD.
                   </p>
                 </div>
               </div>
@@ -524,7 +524,7 @@ export const LegalInfoModal: React.FC<LegalInfoModalProps> = ({
                     <strong className="text-white font-mono text-xs">{INSTITUTIONAL_INFO.cnpj}</strong>
                   </div>
                   <div className="p-2.5 rounded-xl bg-white/[0.03] border border-white/5">
-                    <span className="text-[#8A8A9E] block text-[10px]">Responsável Jurídico</span>
+                    <span className="text-[#8A8A9E] block text-[10px]">Advogado Parecerista (Compliance)</span>
                     <strong className="text-white text-xs">{INSTITUTIONAL_INFO.lawyerName}</strong>
                     <span className="text-mecura-neon block text-[10px]">{INSTITUTIONAL_INFO.lawyerOab}</span>
                   </div>
@@ -561,7 +561,7 @@ export const LegalInfoModal: React.FC<LegalInfoModalProps> = ({
                   </div>
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-mecura-neon shrink-0" />
-                    <span>Dimensionamento técnico-agronômico conforme precedentes do STJ.</span>
+                    <span>Atuação independente de profissionais habilitados (CRM, CRP, CREA e CRF), sem promessa de receita, laudo ou decisão judicial.</span>
                   </div>
                 </div>
               </div>
