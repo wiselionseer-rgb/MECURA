@@ -42,25 +42,60 @@ function startServer() {
     next();
   });
 
-  // Helper para obter o cliente Mercado Pago dinâmico (do process.env ou Firestore)
+  // Helper para obter o cliente Mercado Pago dinâmico (prioriza Secrets do servidor via process.env)
+  const isValidMpToken = (val?: string) => {
+    const trimmed = (val || "").trim();
+    return Boolean(trimmed && trimmed.length >= 20 && trimmed !== "123456" && trimmed !== "TEST_TOKEN");
+  };
+
+  const extractCollectorId = (token: string): string | null => {
+    const parts = token.trim().split("-");
+    const last = parts[parts.length - 1] || "";
+    return /^\d{6,}$/.test(last) ? last : null;
+  };
+
+  const MP_ENV_KEYS = [
+    "MERCADO_PAGO_ACCESS_TOKEN",
+    "MP_ACCESS_TOKEN",
+    "MERCADO_PAGO_ACESS_TOKEN",
+    "MP_ACESS_TOKEN"
+  ] as const;
+
   const getMpClient = async () => {
-    let token = process.env.MERCADO_PAGO_ACCESS_TOKEN || "";
-    if (!token || token === "123456" || token === "TEST_TOKEN") {
+    let token = "";
+    let source: "env" | "firestore" = "env";
+    let envKey: string | null = null;
+
+    for (const key of MP_ENV_KEYS) {
+      const candidate = (process.env[key] || "").trim();
+      if (isValidMpToken(candidate)) {
+        token = candidate;
+        envKey = key;
+        break;
+      }
+    }
+
+    if (!token) {
       try {
         const snap = await getDoc(doc(db, "settings", "mercadopago"));
-        if (snap.exists() && snap.data()?.accessToken) {
-          token = snap.data().accessToken;
+        const storedToken = typeof snap.data()?.accessToken === "string" ? snap.data()!.accessToken.trim() : "";
+        if (snap.exists() && isValidMpToken(storedToken)) {
+          token = storedToken;
+          source = "firestore";
         }
       } catch (err) {
         console.warn("[MP] Não foi possível consultar token no Firestore:", err);
       }
     }
-    if (!token || token === "123456" || token === "TEST_TOKEN") {
+    if (!isValidMpToken(token)) {
       return null;
     }
     return {
       client: new MercadoPagoConfig({ accessToken: token }),
-      token
+      token,
+      source,
+      envKey,
+      collectorId: extractCollectorId(token)
     };
   };
 
@@ -1397,7 +1432,8 @@ function startServer() {
       const mpInfo = await getMpClient();
       res.json({
         configured: !!mpInfo,
-        tokenPrefix: mpInfo ? mpInfo.token.substring(0, 10) + '...' : null
+        source: mpInfo?.source || null,
+        collectorId: mpInfo?.collectorId || null
       });
     } catch (e: any) {
       res.status(500).json({ configured: false, error: e.message });
@@ -1645,22 +1681,7 @@ function startServer() {
     }
   });
 
-  app.post("/api/save-mercadopago-token", async (req, res) => {
-    try {
-      const { accessToken } = req.body;
-      if (!accessToken || typeof accessToken !== 'string' || accessToken.trim().length < 10) {
-        return res.status(400).json({ error: "Token inválido fornecido." });
-      }
-      await setDoc(doc(db, "settings", "mercadopago"), {
-        accessToken: accessToken.trim(),
-        updatedAt: new Date().toISOString()
-      }, { merge: true });
-      res.json({ success: true, message: "Token do Mercado Pago salvo com sucesso!" });
-    } catch (e: any) {
-      console.error("Erro ao salvar token MP:", e);
-      res.status(500).json({ error: "Falha ao salvar no banco", details: e.message });
-    }
-  });
+  // Credenciais do Mercado Pago são gerenciadas exclusivamente via Secrets do servidor (MERCADO_PAGO_ACCESS_TOKEN)
 
   app.post("/api/create-preference", async (req, res) => {
     const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
@@ -1929,10 +1950,10 @@ function startServer() {
     }
   });
 
-  // ROTA: Análise Clínica com IA (Gemini)
   app.get("/api/test-env", (req, res) => {
-    res.json({ 
-      mp: process.env.MERCADO_PAGO_ACCESS_TOKEN || "MISSING",
+    const hasMp = MP_ENV_KEYS.some((k) => isValidMpToken(process.env[k]));
+    res.json({
+      mp: hasMp ? "CONFIGURED" : "MISSING",
       gemini: process.env.GEMINI_API_KEY ? "CONFIGURED" : "MISSING"
     });
   });

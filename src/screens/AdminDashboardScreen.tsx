@@ -192,9 +192,8 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
   const [rescheduleTime, setRescheduleTime] = useState('');
   const [appointmentToReschedule, setAppointmentToReschedule] = useState<string | null>(null);
 
-  const [mpStatus, setMpStatus] = useState<{ configured: boolean; tokenPrefix: string | null } | null>(null);
-  const [mpInputToken, setMpInputToken] = useState('');
-  const [isSavingMpToken, setIsSavingMpToken] = useState(false);
+  const [mpStatus, setMpStatus] = useState<{ configured: boolean; source?: string | null; collectorId?: string | null } | null>(null);
+  const [isCheckingMpStatus, setIsCheckingMpStatus] = useState(false);
   const [isSyncingMpPayments, setIsSyncingMpPayments] = useState(false);
   const [selectedFinanceMonth, setSelectedFinanceMonth] = useState<string>('all');
 
@@ -2133,58 +2132,49 @@ const [agendaTimeFilter, setAgendaTimeFilter] = useState('all');
 
             {/* Gateway de Pagamento Mercado Pago */}
             <div className="bg-[#161622] p-6 rounded-2xl border border-[#262636] max-w-xl">
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
                 <div className="flex items-center gap-2">
                   <CreditCard className="w-5 h-5 text-mecura-neon" />
                   <h4 className="text-white font-bold text-base">Gateway Mercado Pago</h4>
                 </div>
                 <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider ${mpStatus?.configured ? 'bg-mecura-neon/15 text-mecura-neon border border-mecura-neon/30' : 'bg-amber-500/15 text-amber-400 border border-amber-500/30'}`}>
-                  {mpStatus?.configured ? `Ativo (${mpStatus.tokenPrefix})` : 'Modo Teste / Demonstração'}
+                  {mpStatus?.configured
+                    ? `Ativo${mpStatus.collectorId ? ` • Conta ${mpStatus.collectorId}` : ''}`
+                    : 'Não Configurado'}
                 </span>
               </div>
               <p className="text-xs text-[#8A8A9E] mb-4 leading-relaxed">
-                Insira o seu <strong>Access Token de Produção</strong> (<code className="text-white">APP_USR-...</code>) obtido no painel de desenvolvedores do Mercado Pago para receber pagamentos reais por Pix e Cartão de Crédito.
+                As credenciais de produção do Mercado Pago são protegidas exclusivamente nas variáveis de ambiente do servidor (<code className="text-white">MERCADO_PAGO_ACCESS_TOKEN</code>). Para trocar de conta, atualize o segredo em <strong>Secrets</strong> no painel do ambiente.
               </p>
-              <div className="flex flex-col sm:flex-row gap-3">
-                <input
-                  type="password"
-                  placeholder="Cole aqui seu Access Token (APP_USR-...)"
-                  value={mpInputToken}
-                  onChange={(e) => setMpInputToken(e.target.value)}
-                  className="bg-[#0A0A0F] text-white border border-[#262636] rounded-xl px-4 py-3 flex-1 focus:outline-none focus:border-mecura-neon text-sm"
-                />
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <span className="text-[11px] text-[#8A8A9E]">
+                  Origem ativa: <strong className="text-white">{mpStatus?.source === 'env' ? 'Secrets do Servidor' : mpStatus?.source === 'firestore' ? 'Configuração Legada (atualize em Secrets)' : 'Nenhuma'}</strong>
+                </span>
                 <button
-                  disabled={isSavingMpToken || !mpInputToken.trim()}
+                  type="button"
+                  disabled={isCheckingMpStatus}
                   onClick={async () => {
-                    if (!mpInputToken.trim()) return;
-                    setIsSavingMpToken(true);
+                    setIsCheckingMpStatus(true);
                     try {
-                      const res = await fetch('/api/save-mercadopago-token', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ accessToken: mpInputToken.trim() })
-                      });
-                      const data = await res.json();
-                      if (res.ok) {
-                        setSupportToastMessage('Token Mercado Pago salvo com sucesso!');
-                        setShowSupportToast(true);
-                        setMpInputToken('');
-                        const statusRes = await fetch('/api/mercadopago-status');
-                        setMpStatus(await statusRes.json());
-                      } else {
-                        setSupportToastMessage(data.error || 'Erro ao salvar token');
-                        setShowSupportToast(true);
-                      }
-                    } catch (e) {
-                      setSupportToastMessage('Erro de conexão ao salvar');
+                      const statusRes = await fetchApi('/api/mercadopago-status');
+                      const data = await statusRes.json();
+                      setMpStatus(data);
+                      setSupportToastMessage(
+                        data.configured
+                          ? `Mercado Pago ativo${data.collectorId ? ` (Conta ${data.collectorId})` : ''}!`
+                          : 'MERCADO_PAGO_ACCESS_TOKEN não configurado.'
+                      );
+                      setShowSupportToast(true);
+                    } catch {
+                      setSupportToastMessage('Erro ao verificar status do Mercado Pago.');
                       setShowSupportToast(true);
                     } finally {
-                      setIsSavingMpToken(false);
+                      setIsCheckingMpStatus(false);
                     }
                   }}
-                  className="bg-mecura-neon text-black font-bold px-6 py-3 rounded-xl hover:bg-[#b5ff33] transition-colors whitespace-nowrap disabled:opacity-50 text-sm"
+                  className="bg-mecura-neon text-black font-bold px-5 py-2.5 rounded-xl hover:bg-[#b5ff33] transition-colors whitespace-nowrap disabled:opacity-50 text-xs cursor-pointer"
                 >
-                  {isSavingMpToken ? 'Salvando...' : 'Salvar Token'}
+                  {isCheckingMpStatus ? 'Verificando...' : 'Verificar Conexão'}
                 </button>
               </div>
             </div>
